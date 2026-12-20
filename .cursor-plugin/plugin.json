@@ -5,5 +5,8 @@
   "license": "MIT",
   "skills": [
     "skills/opencode-bridge"
-  ]
+  ],
+  "displayName": "Grokbot Agents - OpenCode",
+  "repository": "https://github.com/RopeHuo/grokbot-agents",
+  "homepage": "https://github.com/RopeHuo/grokbot-agents"
 }
