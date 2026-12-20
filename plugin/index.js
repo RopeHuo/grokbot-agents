@@ -1,4 +1,4 @@
-// grokbot-opencode-bridge — OpenCode v2.6.5 server plugin.
+// grokbot-opencode-bridge — OpenCode v2 server plugin.
 //
 // Listens (non-blocking) for session terminal / permission events in the
 // OpenCode background service and POSTs a JSON webhook to Grok Bot so the
@@ -50,7 +50,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 const PLUGIN_ID = "grokbot-opencode-bridge";
-const PLUGIN_VERSION = "0.2.0";
+const PLUGIN_VERSION = "0.3.0";
 const DEFAULT_WEBHOOK_URL =
   "https://api2.cursor.sh/automations/webhook/<your-webhook-id>";
 const LOG_TAG = "[grokbot-opencode-bridge]";

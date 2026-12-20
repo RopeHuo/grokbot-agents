@@ -5,8 +5,8 @@ description: Dispatch coding tasks from Grok Bot to the user's locally running O
 
 # OpenCode Bridge
 
-Bridge between this Grok Bot routine and a local OpenCode v2.6.5 background
-service (`opencode serve --service`) on the user's Mac:
+Bridge between this Grok Bot routine and a local OpenCode v2 background
+service (`opencode serve --service`):
 
 ```
 grok-opencode dispatch ──detached──▶ opencode run ──▶ OpenCode session
@@ -20,7 +20,7 @@ Dispatch is non-blocking and the plugin — not polling — reports the outcome.
 Run these before dispatching anything and report what you find:
 
 ```sh
-opencode --version          # expected: v2.6.5 (warn on other versions)
+opencode --version
 command -v opencode grok-opencode node bun
 grok-opencode status        # service running? version/pid? secretConfigured?
 grok-opencode test-webhook  # only after setup (step 2); expect ok:true, 2xx
@@ -32,7 +32,7 @@ grok-opencode test-webhook  # only after setup (step 2); expect ok:true, 2xx
 - `config.secretConfigured` must be `true` before webhooks will be sent.
   Never print the secret itself; the tools never echo it, so keep it that way.
 - If `grok-opencode` is not found, the bridge is not installed yet: go to
-  step 2 (install from the `grokbot-opencode-bridge` repo) and stop there —
+  step 2 (install from the `grokbot-agents` repo) and stop there —
   do not invent a substitute dispatcher.
 
 ## 2. Set up the webhook routine and local config
@@ -45,27 +45,25 @@ grok-opencode test-webhook  # only after setup (step 2); expect ok:true, 2xx
    existing config):
 
    ```sh
-   cd <path-to>/grokbot-opencode-bridge
+   cd <path-to>/grokbot-agents
    ./install.sh
    ```
 
-   This creates `~/.config/grokbot-opencode-bridge/config.json` (mode 600)
-   only if missing, installs the plugin to
+   This installs the plugin to
    `~/.config/opencode/plugins/grokbot-opencode-bridge/` (auto-discovered;
-   do not also register it in `opencode.json`), and links
+   do not also register it in `opencode.json`) and links
    `~/.local/bin/grok-opencode`.
-3. Fill the local config (replace the placeholder id; keep mode 600):
+3. Configure the webhook URL & secret and verify connectivity in one step:
 
-   ```json
-   {
-     "webhookUrl": "https://api2.cursor.sh/automations/webhook/<your-webhook-id>",
-     "webhookSecret": "<paste-from-routine-panel>"
-   }
+   ```sh
+   grok-opencode init
    ```
 
-4. Reload the plugin (`opencode reload`, else `opencode service restart`),
-   then verify with `grok-opencode test-webhook`. The routine should receive
-   one `event: "test"` callback.
+   (Non-interactive alternative for scripts:
+   `printf '%s\n' "$SECRET" | grok-opencode init --webhook-url "$URL" --webhook-secret-stdin --json`.)
+   `init` writes `~/.config/grokbot-opencode-bridge/config.json` with mode `0600`
+   and runs a live `event: "test"` webhook ping.
+4. Reload the plugin (`opencode reload`, else `opencode service restart`).
 
 ## 3. Dispatch a task (non-blocking)
 
@@ -118,8 +116,8 @@ dedupes cross-instance redelivery.
 
 ## 6. Troubleshooting pointers
 
-- `test-webhook` says secret not configured → paste it into the local
-  config (step 2) or set `GROKBOT_WEBHOOK_SECRET`.
+- `test-webhook` says secret not configured → run `grok-opencode init` or set
+  `GROKBOT_WEBHOOK_SECRET`.
 - 401/403 → secret does not match the routine panel (or was rotated).
 - Task ran but no callback → confirm `grok-opencode status` shows the
   service running, then check the OpenCode service log for

@@ -27,6 +27,6 @@ if command -v node >/dev/null 2>&1; then
 elif command -v bun >/dev/null 2>&1; then
   exec bun "$SCRIPT" "$@"
 else
-  echo "grok-opencode: 需要 Node >= 18 或 Bun，请先安装其一" >&2
+  echo "grok-opencode: Node >= 18 or Bun is required. Please install one first." >&2
   exit 127
 fi
