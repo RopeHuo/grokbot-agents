@@ -12,7 +12,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  rmSync,
+  rmSync, statSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
@@ -474,7 +474,7 @@ try {
 
   // Async spawn for test-webhook: spawnSync would block this process's
   // event loop and deadlock against the in-process capture server.
-  function runCliAsync(args, extraEnv = {}) {
+  function runCliAsync(args, extraEnv = {}, stdinText = null) {
     return new Promise((resolvePromise, reject) => {
       const child = spawn(process.execPath, [CLI_MJS, ...args], {
         env: {
@@ -489,6 +489,7 @@ try {
       let stderr = "";
       child.stdout.on("data", (chunk) => (stdout += chunk));
       child.stderr.on("data", (chunk) => (stderr += chunk));
+      if (stdinText !== null) { child.stdin.end(stdinText); } else { child.stdin.end(); }
       child.on("error", reject);
       child.on("close", (status) => resolvePromise({ status, stdout, stderr }));
     });
@@ -624,11 +625,100 @@ esac
     assert.match(result.stdout, /grok-opencode/);
   });
 
-  check("cli: --help lists subcommands", () => {
-    const result = runCli(["--help"]);
-    assert.equal(result.status, 0);
-    assert.match(result.stdout, /dispatch/);
-    assert.match(result.stdout, /test-webhook/);
+
+  await checkAsync("cli: init --webhook-url --webhook-secret-stdin --json writes 0600 config and verifies webhook", async () => {
+    const initConfig = join(tmpRoot, "init-nested", "config.json");
+    const before = captured.length;
+    const result = await runCliAsync(
+      ["init", "--webhook-url", HOOK_URL, "--webhook-secret-stdin", "--config", initConfig, "--json"],
+      { GROKBOT_OPENCODE_BIN: fakeBin },
+      "init-secret-123\n",
+    );
+    assert.equal(result.status, 0, `exit 0 expected, stdout=${result.stdout} stderr=${result.stderr}`);
+    const out = JSON.parse(result.stdout);
+    assert.equal(out.ok, true);
+    assert.equal(out.configPath, initConfig);
+    assert.equal(out.secretConfigured, true);
+    assert.equal(out.webhookTest.ok, true);
+    assert.equal(out.webhookTest.status, 200);
+    assert.ok(!result.stdout.includes("init-secret-123"), "secret never printed to stdout");
+    assert.ok(!result.stderr.includes("init-secret-123"), "secret never printed to stderr");
+    const saved = JSON.parse(readFileSync(initConfig, "utf8"));
+    assert.equal(saved.webhookUrl, HOOK_URL);
+    assert.equal(saved.webhookSecret, "init-secret-123");
+    const mode = statSync(initConfig).mode & 0o777;
+    assert.equal(mode, 0o600, `expected mode 0600, got ${mode.toString(8)}`);
+    const got = await waitFor(() => captured.slice(before).find((r) => r.json?.event === "test"));
+    assert.ok(got, "init test webhook captured");
+    assert.equal(got.headers.authorization, "Bearer init-secret-123");
+  });
+
+  await checkAsync("cli: init rejects placeholder webhook URL", async () => {
+    const badConfig = join(tmpRoot, "init-bad", "config.json");
+    const result = await runCliAsync(
+      [
+        "init",
+        "--webhook-url",
+        "https://api2.cursor.sh/automations/webhook/<your-webhook-id>",
+        "--webhook-secret-stdin",
+        "--config",
+        badConfig,
+        "--no-test",
+        "--json",
+      ],
+      { GROKBOT_OPENCODE_BIN: fakeBin },
+      "some-secret\n",
+    );
+    assert.equal(result.status, 1);
+    const out = JSON.parse(result.stdout);
+    assert.equal(out.ok, false);
+    assert.match(out.error, /placeholder/);
+    assert.ok(!existsSync(badConfig), "invalid config must not be written");
+  });
+
+  await checkAsync("cli: init --no-test writes config without hitting webhook", async () => {
+    const noTestConfig = join(tmpRoot, "init-notest", "config.json");
+    const before = captured.length;
+    const result = await runCliAsync(
+      ["init", "--webhook-url", HOOK_URL, "--webhook-secret-stdin", "--config", noTestConfig, "--no-test", "--json"],
+      { GROKBOT_OPENCODE_BIN: fakeBin },
+      "notest-secret\n",
+    );
+    assert.equal(result.status, 0, `stdout=${result.stdout} stderr=${result.stderr}`);
+    const out = JSON.parse(result.stdout);
+    assert.equal(out.ok, true);
+    assert.equal(out.webhookTest.skipped, true);
+    assert.equal(captured.length, before, "no webhook request should be sent with --no-test");
+  });
+
+  await checkAsync("cli: init interactive stdin flow writes config and verifies webhook", async () => {
+    const interactiveConfig = join(tmpRoot, "init-interactive", "config.json");
+    const before = captured.length;
+    const result = await runCliAsync(
+      ["init", "--config", interactiveConfig],
+      { GROKBOT_OPENCODE_BIN: fakeBin },
+      `${HOOK_URL}\ninteractive-secret-456\n`,
+    );
+    assert.equal(result.status, 0, `stdout=${result.stdout} stderr=${result.stderr}`);
+    assert.match(result.stdout, /Webhook verified/);
+    assert.ok(!result.stdout.includes("interactive-secret-456"), "secret never printed");
+    assert.ok(!result.stderr.includes("interactive-secret-456"), "secret never printed to stderr");
+    const saved = JSON.parse(readFileSync(interactiveConfig, "utf8"));
+    assert.equal(saved.webhookUrl, HOOK_URL);
+    assert.equal(saved.webhookSecret, "interactive-secret-456");
+    const got = await waitFor(() => captured.slice(before).find((r) => r.json?.event === "test"));
+    assert.ok(got, "interactive init webhook captured");
+    assert.equal(got.headers.authorization, "Bearer interactive-secret-456");
+  });
+
+  check("cli: --help lists subcommands (including subcommand --help/-h)", () => {
+    for (const args of [["--help"], ["init", "--help"], ["init", "-h"], ["dispatch", "--help"]]) {
+      const result = runCli(args);
+      assert.equal(result.status, 0, `expected exit 0 for ${args.join(" ")}, stderr=${result.stderr}`);
+      assert.match(result.stdout, /init/);
+      assert.match(result.stdout, /dispatch/);
+      assert.match(result.stdout, /test-webhook/);
+    }
   });
 } finally {
   server.close();
