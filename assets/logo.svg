@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="grokbot-opencode-bridge">
+  <title>grokbot-opencode-bridge</title>
+  <rect x="0" y="0" width="512" height="512" rx="96" fill="#15181d"/>
+  <!-- suspension cables -->
+  <path d="M140 188 Q256 304 372 188" fill="none" stroke="#8f96a3" stroke-width="10" stroke-linecap="round"/>
+  <path d="M196 224 Q256 278 316 224" fill="none" stroke="#8f96a3" stroke-width="8" stroke-linecap="round"/>
+  <!-- pylons -->
+  <rect x="132" y="168" width="16" height="164" rx="8" fill="#e8e6df"/>
+  <rect x="364" y="168" width="16" height="164" rx="8" fill="#e8e6df"/>
+  <!-- code chevrons above the deck -->
+  <polyline points="222,244 192,262 222,280" fill="none" stroke="#e8e6df" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="290,244 320,262 290,280" fill="none" stroke="#e8e6df" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- deck -->
+  <rect x="72" y="320" width="368" height="16" rx="8" fill="#e8e6df"/>
+  <!-- ember knot: the single accent -->
+  <circle cx="256" cy="328" r="13" fill="#ff7a1a"/>
+</svg>

@@ -1,0 +1,21 @@
+{
+  "name": "grokbot-opencode-bridge",
+  "version": "0.2.0",
+  "description": "OpenCode v2 plugin: POST session completed/error/permission events to a Grok Bot webhook",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./server": "./index.js"
+  },
+  "files": [
+    "index.js"
+  ],
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "webhook",
+    "grokbot"
+  ],
+  "license": "MIT"
+}

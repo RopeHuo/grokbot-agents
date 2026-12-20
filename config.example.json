@@ -1,0 +1,4 @@
+{
+  "webhookUrl": "https://api2.cursor.sh/automations/webhook/<your-webhook-id>",
+  "webhookSecret": ""
+}

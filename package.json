@@ -1,0 +1,14 @@
+{
+  "name": "grokbot-opencode-bridge",
+  "version": "0.2.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "Bridge between Grok Bot (DEV) and local OpenCode v2.6.5 background service on macOS",
+  "scripts": {
+    "test": "node test/run-tests.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

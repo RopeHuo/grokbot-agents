@@ -1,0 +1,32 @@
+#!/bin/sh
+# grok-opencode launcher: find grok-opencode.mjs next to the real script
+# (resolving symlinks, e.g. ~/.local/bin/grok-opencode) and run it with
+# Node >= 18 (preferred) or Bun, whichever is available.
+SOURCE=$0
+case "$SOURCE" in
+  */*) ;;
+  *) SOURCE=$(command -v "$SOURCE" 2>/dev/null || echo "$SOURCE") ;;
+esac
+while [ -L "$SOURCE" ]; do
+  DIR=$(cd -P "$(dirname "$SOURCE")" 2>/dev/null && pwd)
+  LINK=$(readlink "$SOURCE")
+  case "$LINK" in
+    /*) SOURCE=$LINK ;;
+    *) SOURCE="$DIR/$LINK" ;;
+  esac
+done
+DIR=$(cd -P "$(dirname "$SOURCE")" 2>/dev/null && pwd)
+SCRIPT="$DIR/grok-opencode.mjs"
+
+if [ ! -f "$SCRIPT" ]; then
+  echo "grok-opencode: cannot find grok-opencode.mjs next to launcher (looked in $DIR)" >&2
+  exit 127
+fi
+if command -v node >/dev/null 2>&1; then
+  exec node "$SCRIPT" "$@"
+elif command -v bun >/dev/null 2>&1; then
+  exec bun "$SCRIPT" "$@"
+else
+  echo "grok-opencode: 需要 Node >= 18 或 Bun，请先安装其一" >&2
+  exit 127
+fi

@@ -1,0 +1,9 @@
+{
+  "name": "grokbot-opencode-bridge",
+  "version": "0.2.0",
+  "description": "Dispatch coding tasks from Grok Bot to a local OpenCode service and wake the routine via webhook when sessions finish, fail, or need permission.",
+  "license": "MIT",
+  "skills": [
+    "skills/opencode-bridge"
+  ]
+}
