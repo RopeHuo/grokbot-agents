@@ -1,10 +1,15 @@
 {
   "name": "grokbot-opencode-bridge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "MIT",
   "private": true,
   "type": "module",
-  "description": "Bridge between Grok Bot and a local OpenCode background service (async dispatch + webhook callbacks)",
+  "description": "Bridge between Grok Bot and local coding agents (OpenCode + Claude Code): async dispatch + webhook callbacks",
+  "bin": {
+    "grok-opencode": "./bin/grok-opencode",
+    "grok-claude": "./bin/grok-claude",
+    "grok-agents": "./bin/grok-agents"
+  },
   "scripts": {
     "test": "node test/run-tests.mjs"
   },

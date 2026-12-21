@@ -1,0 +1,32 @@
+#!/bin/sh
+# grok-claude launcher: find grok-claude.mjs next to the real script
+# (resolving symlinks, e.g. ~/.local/bin/grok-claude) and run it with
+# Node >= 18 (preferred) or Bun, whichever is available.
+SOURCE=$0
+case "$SOURCE" in
+  */*) ;;
+  *) SOURCE=$(command -v "$SOURCE" 2>/dev/null || echo "$SOURCE") ;;
+esac
+while [ -L "$SOURCE" ]; do
+  DIR=$(cd -P "$(dirname "$SOURCE")" 2>/dev/null && pwd)
+  LINK=$(readlink "$SOURCE")
+  case "$LINK" in
+    /*) SOURCE=$LINK ;;
+    *) SOURCE="$DIR/$LINK" ;;
+  esac
+done
+DIR=$(cd -P "$(dirname "$SOURCE")" 2>/dev/null && pwd)
+SCRIPT="$DIR/grok-claude.mjs"
+
+if [ ! -f "$SCRIPT" ]; then
+  echo "grok-claude: cannot find grok-claude.mjs next to launcher (looked in $DIR)" >&2
+  exit 127
+fi
+if command -v node >/dev/null 2>&1; then
+  exec node "$SCRIPT" "$@"
+elif command -v bun >/dev/null 2>&1; then
+  exec bun "$SCRIPT" "$@"
+else
+  echo "grok-claude: Node >= 18 or Bun is required. Please install one first." >&2
+  exit 127
+fi
