@@ -802,7 +802,7 @@ esac
     assert.equal(payload.sessionId, "ses_core");
     assert.equal(payload.projectDir, "/tmp/proj");
     assert.equal(payload.title, "Core Title");
-    assert.equal(payload.version, "0.5.1");
+    assert.equal(payload.version, "0.5.2");
     assert.ok(payload.summary.length <= 300, "summary truncated to 300");
 
     const before = captured.length;
@@ -1011,7 +1011,7 @@ exit 0
     assert.equal(got.json.source, "grokbot-agents");
     assert.equal(got.json.sessionId, "test");
     assert.equal(got.json.projectDir, projDir);
-    assert.equal(got.json.version, "0.5.1");
+    assert.equal(got.json.version, "0.5.2");
     assert.match(got.json.title, /grok-claude test-webhook/);
   });
 
@@ -1044,7 +1044,7 @@ exit 0
     assert.equal(got.json.event, "completed");
     assert.equal(got.json.backend, "claude-code");
     assert.equal(got.json.source, "grokbot-agents");
-    assert.equal(got.json.version, "0.5.1");
+    assert.equal(got.json.version, "0.5.2");
     assert.equal(got.json.projectDir, projDir);
     assert.match(got.json.summary, /Claude finished the task/);
     assert.ok(got.json.title, "title present");
@@ -1215,11 +1215,11 @@ exit 0
 
     const flaggedEquals = await runAgentsCli(["--backend=claude", "--version"]);
     assert.equal(flaggedEquals.status, 0);
-    assert.match(flaggedEquals.stdout, /grok-claude 0\.5\.1/);
+    assert.match(flaggedEquals.stdout, /grok-claude 0\.5\.2/);
 
     const opencodeVersion = await runAgentsCli(["opencode", "--version"]);
     assert.equal(opencodeVersion.status, 0);
-    assert.match(opencodeVersion.stdout, /grok-opencode 0\.5\.1/);
+    assert.match(opencodeVersion.stdout, /grok-opencode 0\.5\.2/);
   });
 
   check("grok-agents: --help/--version handled locally, unknown backend exits 2", () => {
@@ -1231,7 +1231,7 @@ exit 0
 
     const version = spawnSync(process.execPath, [AGENTS_CLI_MJS, "--version"], { encoding: "utf8", env: { ...process.env, ...claudeEnv() } });
     assert.equal(version.status, 0);
-    assert.match(version.stdout, /grok-agents 0\.5\.1/);
+    assert.match(version.stdout, /grok-agents 0\.5\.2/);
 
     const unknown = spawnSync(process.execPath, [AGENTS_CLI_MJS, "codex", "--version"], { encoding: "utf8", env: { ...process.env, ...claudeEnv() } });
     assert.equal(unknown.status, 2);
@@ -1240,8 +1240,8 @@ exit 0
 
   check("launchers + adapter scripts: grok-claude/grok-agents --version and dispatch.mjs --dry-run", () => {
     for (const [launcher, pattern] of [
-      [CLAUDE_LAUNCHER, /grok-claude 0\.5\.1/],
-      [AGENTS_LAUNCHER, /grok-agents 0\.5\.1/],
+      [CLAUDE_LAUNCHER, /grok-claude 0\.5\.2/],
+      [AGENTS_LAUNCHER, /grok-agents 0\.5\.2/],
     ]) {
       try { chmodSync(launcher, 0o755); } catch { /* best effort */ }
       const result = spawnSync(launcher, ["--version"], { encoding: "utf8", env: { ...process.env, ...claudeEnv() } });
@@ -1457,7 +1457,7 @@ exit 0
     assert.ok(got, "grok-claude read shared config written by grok-opencode init");
   });
 
-  check("manifest: .cursor-plugin/plugin.json is synced to v0.5.1 with valid skills", () => {
+  check("manifest: .cursor-plugin/plugin.json is synced to v0.5.2 with valid skills", () => {
     const manifest = JSON.parse(readFileSync(join(ROOT, ".cursor-plugin", "plugin.json"), "utf8"));
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
     assert.equal(manifest.version, pkg.version);
@@ -1788,7 +1788,7 @@ exit 0
   check("packaging: package.json is npm-publishable with valid bin entries", () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
     assert.equal(pkg.name, "grokbot-agents");
-    assert.equal(pkg.version, "0.5.1");
+    assert.equal(pkg.version, "0.5.2");
     assert.equal(pkg.private, undefined);
     assert.equal(pkg.bin["grokbot-agents"], "./bin/grok-agents.mjs");
     assert.equal(pkg.publishConfig?.registry, "https://registry.npmjs.org/");

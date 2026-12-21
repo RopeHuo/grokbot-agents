@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/logo.svg" width="72" height="72" alt="Grokbot Agents logo" />
+  <img src="https://raw.githubusercontent.com/RopeHuo/grokbot-agents/main/assets/logo.svg" width="72" height="72" alt="Grokbot Agents logo" />
 </p>
 
 <h1 align="center">Grokbot Agents</h1>
@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/version-0.5.1-orange.svg" alt="v0.5.1" />
+  <a href="https://github.com/RopeHuo/grokbot-agents/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
+  <a href="https://www.npmjs.com/package/grokbot-agents"><img src="https://img.shields.io/npm/v/grokbot-agents?color=ff7a1a&label=npm" alt="npm version" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg" alt="Node >= 18" />
   <img src="https://img.shields.io/badge/dependencies-0-blue.svg" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/protocol-ACP%20%2B%20Webhook-ff7a1a.svg" alt="ACP and Webhook" />
@@ -30,13 +30,13 @@ Instead of blocking a chat turn, polling a terminal, or exposing your machine th
 ## Architecture
 
 <p align="center">
-  <img src="./assets/architecture.svg" alt="Grokbot Agents Async Bridge Architecture" width="100%" />
+  <img src="https://raw.githubusercontent.com/RopeHuo/grokbot-agents/main/assets/architecture.svg" alt="Grokbot Agents Async Bridge Architecture" width="100%" />
 </p>
 
 ## 30-Second Demo
 
 <p align="center">
-  <img src="./assets/demo.gif" alt="Grokbot Agents 30-second demo: init, async dispatch, and webhook wake-up" width="100%" />
+  <img src="https://raw.githubusercontent.com/RopeHuo/grokbot-agents/main/assets/demo.gif" alt="Grokbot Agents 30-second demo: init, async dispatch, and webhook wake-up" width="100%" />
 </p>
 
 ## Prerequisites
@@ -200,7 +200,7 @@ Every backend (`acp`, `opencode`, `claude-code`, and `notify`) sends the same no
   "title": "Fix auth tests",
   "summary": "Fixed token expiry check and added 3 regression tests.",
   "timestamp": "2026-12-21T10:15:00.000Z",
-  "version": "0.5.1"
+  "version": "0.5.2"
 }
 ```
 
