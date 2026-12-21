@@ -1,6 +1,6 @@
 {
   "name": "grokbot-agents",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "license": "MIT",
   "type": "module",
   "description": "Connect any local agent to Grok Bot via ACP (Agent Client Protocol), OpenCode plugin, Claude Code hooks, or universal notify CLI \u2014 async dispatch & webhook wake-up, zero polling.",

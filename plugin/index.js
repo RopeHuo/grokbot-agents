@@ -51,7 +51,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 const PLUGIN_ID = "grokbot-opencode-bridge";
-const PLUGIN_VERSION = "0.5.1";
+const PLUGIN_VERSION = "0.5.2";
 const DEFAULT_WEBHOOK_URL =
   "https://api2.cursor.sh/automations/webhook/<your-webhook-id>";
 const LOG_TAG = "[grokbot-opencode-bridge]";
