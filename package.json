@@ -6,6 +6,7 @@
   "description": "Connect any local agent to Grok Bot via ACP (Agent Client Protocol), OpenCode plugin, Claude Code hooks, or universal notify CLI \u2014 async dispatch & webhook wake-up, zero polling.",
   "bin": {
     "grok-agents": "./bin/grok-agents.mjs",
+    "grokbot-agents": "./bin/grok-agents.mjs",
     "grok-opencode": "./bin/grok-opencode.mjs",
     "grok-claude": "./bin/grok-claude.mjs",
     "grok-acp": "./bin/grok-acp.mjs"
@@ -21,6 +22,13 @@
     "url": "https://github.com/RopeHuo/grokbot-agents.git"
   },
   "homepage": "https://github.com/RopeHuo/grokbot-agents#readme",
+  "bugs": {
+    "url": "https://github.com/RopeHuo/grokbot-agents/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "keywords": [
     "grok-bot",
     "grokbot",
