@@ -1,6 +1,6 @@
 {
   "name": "grokbot-opencode-bridge",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Connect any local agent to Grok Bot via ACP (Agent Client Protocol), OpenCode v2 plugin, Claude Code native hooks, or universal notify CLI \u2014 async dispatch & zero-polling webhook callbacks.",
   "license": "MIT",
   "logo": "assets/logo.svg",
