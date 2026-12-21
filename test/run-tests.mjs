@@ -1790,6 +1790,9 @@ exit 0
     assert.equal(pkg.name, "grokbot-agents");
     assert.equal(pkg.version, "0.5.0");
     assert.equal(pkg.private, undefined);
+    assert.equal(pkg.bin["grokbot-agents"], "./bin/grok-agents.mjs");
+    assert.equal(pkg.publishConfig?.registry, "https://registry.npmjs.org/");
+    assert.equal(pkg.publishConfig?.access, "public");
     for (const [binName, relPath] of Object.entries(pkg.bin || {})) {
       assert.ok(existsSync(join(ROOT, relPath)), `missing bin target for ${binName}: ${relPath}`);
     }
