@@ -161,7 +161,20 @@ export function extractSummary(input = {}) {
  * Map one Claude Code hook stdin payload to a normalized webhook
  * description, or null when the event should not notify.
  */
-export function mapHookEvent(input) {
+export function isTruthyEnv(value) {
+  const normalized = String(value ?? "").trim().toLowerCase();
+  return normalized === "1" || normalized === "true" || normalized === "yes";
+}
+
+export function shouldNotifySession(env = process.env) {
+  const effectiveEnv = env || process.env;
+  return (
+    isTruthyEnv(effectiveEnv.GROKBOT_DISPATCHED) ||
+    isTruthyEnv(effectiveEnv.GROKBOT_CLAUDE_HOOK_ALL)
+  );
+}
+
+export function mapHookEvent(input, env = process.env) {
   try {
     if (!input || typeof input !== "object" || Array.isArray(input)) {
       return null;
@@ -179,6 +192,7 @@ export function mapHookEvent(input) {
       input.title ||
         input.sessionTitle ||
         input.session_title ||
+        (env && env.GROKBOT_DISPATCH_TITLE) ||
         (projectDir ? basename(projectDir.replace(/\/+$/, "")) : "") ||
         "Claude Code session",
     );
@@ -240,7 +254,11 @@ export const mapClaudeHookEvent = mapHookEvent;
  */
 export async function handleHook(input, options = {}) {
   try {
-    const mapped = mapHookEvent(input);
+    const effectiveEnv = options.env || process.env;
+    if (!shouldNotifySession(effectiveEnv)) {
+      return { ok: false, skipped: true, reason: "non-dispatched session" };
+    }
+    const mapped = mapHookEvent(input, effectiveEnv);
     if (!mapped) {
       return { ok: false, skipped: true, reason: "ignored hook event" };
     }

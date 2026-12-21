@@ -56,12 +56,12 @@ grok-opencode test-webhook  # only after setup (step 2); expect ok:true, 2xx
 3. Configure the webhook URL & secret and verify connectivity in one step:
 
    ```sh
-   grok-opencode init
+   grok-agents init   # or: grok-opencode init
    ```
 
    (Non-interactive alternative for scripts:
-   `printf '%s\n' "$SECRET" | grok-opencode init --webhook-url "$URL" --webhook-secret-stdin --json`.)
-   `init` writes `~/.config/grokbot-opencode-bridge/config.json` with mode `0600`
+   `printf '%s\n' "$SECRET" | grok-agents init --webhook-url "$URL" --webhook-secret-stdin --json`.)
+   `init` writes `~/.config/grokbot-agents/config.json` with mode `0600` (or updates an existing legacy `~/.config/grokbot-opencode-bridge/config.json`)
    and runs a live `event: "test"` webhook ping.
 4. Reload the plugin (`opencode reload`, else `opencode service restart`).
 
@@ -106,7 +106,7 @@ dedupes cross-instance redelivery.
 
 ## 5. Security rules
 
-- The webhook secret lives only in `~/.config/grokbot-opencode-bridge/config.json`
+- The webhook secret lives only in `~/.config/grokbot-agents/config.json` (or legacy `~/.config/grokbot-opencode-bridge/config.json`)
   (mode 600) or the `GROKBOT_WEBHOOK_SECRET` env var. Never print, log,
   commit, or include it in prompts/dispatch titles.
 - Tool output is JSON on stdout; errors are JSON with a non-zero exit code.

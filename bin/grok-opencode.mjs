@@ -31,22 +31,23 @@
 // The secret is never printed.
 import { spawn, spawnSync } from "node:child_process";
 import {
-  chmodSync,
   closeSync,
   existsSync,
   mkdirSync,
   openSync,
   readFileSync,
   statSync,
-  writeFileSync,
   writeSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-
-const VERSION = "0.4.0";
-const DEFAULT_WEBHOOK_URL =
-  "https://api2.cursor.sh/automations/webhook/<your-webhook-id>";
+import { join, resolve } from "node:path";
+import {
+  VERSION,
+  loadConfig,
+  maskUrl,
+  validateWebhookUrl,
+} from "../src/core/config.mjs";
+import { runInit } from "../src/core/init.mjs";
 
 const USAGE = `grok-opencode ${VERSION} — Grok Bot <-> OpenCode bridge CLI
 
@@ -77,7 +78,7 @@ Dispatch options:
 Environment:
   GROKBOT_WEBHOOK_URL      Override webhook URL
   GROKBOT_WEBHOOK_SECRET   Webhook secret (never stored in this repo)
-  GROKBOT_CONFIG           Path to config.json (default ~/.config/grokbot-opencode-bridge/config.json)
+  GROKBOT_CONFIG           Path to config.json (default ~/.config/grokbot-agents/config.json, legacy fallback ~/.config/grokbot-opencode-bridge/config.json)
   GROKBOT_OPENCODE_BIN     opencode binary path (default /opt/homebrew/bin/opencode, else PATH)
   GROKBOT_LOG_DIR          Default log directory for dispatch
 `;
@@ -124,87 +125,6 @@ function parseArgs(argv) {
     }
   }
   return opts;
-}
-
-function configFilePath(explicit) {
-  if (explicit) return resolve(String(explicit));
-  if (process.env.GROKBOT_CONFIG) return process.env.GROKBOT_CONFIG;
-  const configHome =
-    process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
-  return join(configHome, "grokbot-opencode-bridge", "config.json");
-}
-
-function loadConfig(explicitPath) {
-  const path = configFilePath(explicitPath);
-  let file = {};
-  let fileExists = false;
-  try {
-    fileExists = existsSync(path);
-    if (fileExists) {
-      const parsed = JSON.parse(readFileSync(path, "utf8"));
-      if (parsed && typeof parsed === "object") file = parsed;
-    }
-  } catch (err) {
-    return {
-      path,
-      fileExists,
-      file,
-      url: process.env.GROKBOT_WEBHOOK_URL || DEFAULT_WEBHOOK_URL,
-      secret: process.env.GROKBOT_WEBHOOK_SECRET || "",
-      error: `failed to read config ${path}: ${err.message}`,
-    };
-  }
-  return {
-    path,
-    fileExists,
-    file,
-    url: process.env.GROKBOT_WEBHOOK_URL || file.webhookUrl || DEFAULT_WEBHOOK_URL,
-    secret: String(
-      process.env.GROKBOT_WEBHOOK_SECRET || file.webhookSecret || "",
-    ),
-  };
-}
-
-function isPlaceholderUrl(rawUrl) {
-  return (
-    !rawUrl ||
-    rawUrl === DEFAULT_WEBHOOK_URL ||
-    /<[^>]+>/.test(rawUrl) ||
-    /%3c[^%]+%3e/i.test(rawUrl)
-  );
-}
-
-function validateWebhookUrl(rawUrl) {
-  const trimmed = String(rawUrl ?? "").trim();
-  if (!trimmed) {
-    return { ok: false, error: "webhookUrl is required" };
-  }
-  if (isPlaceholderUrl(trimmed)) {
-    return {
-      ok: false,
-      error:
-        "webhookUrl still contains a placeholder (<your-webhook-id>); paste your actual Grok Bot routine Webhook URL",
-    };
-  }
-  let parsed;
-  try {
-    parsed = new URL(trimmed);
-    if (!["http:", "https:"].includes(parsed.protocol)) {
-      return { ok: false, error: "webhookUrl must use http:// or https://" };
-    }
-  } catch {
-    return { ok: false, error: `invalid webhookUrl: ${trimmed}` };
-  }
-  return { ok: true, url: trimmed };
-}
-
-function maskUrl(rawUrl) {
-  try {
-    const url = new URL(rawUrl);
-    return `${url.origin}${url.pathname}`;
-  } catch {
-    return "(invalid webhookUrl)";
-  }
 }
 
 function resolveOpenCodeBin() {
@@ -333,253 +253,15 @@ async function sendTestWebhook(url, secret, dir) {
   };
 }
 
-function readAllStdin() {
-  return new Promise((resolvePromise, rejectPromise) => {
-    const chunks = [];
-    process.stdin.on("data", (chunk) => chunks.push(chunk));
-    process.stdin.on("end", () =>
-      resolvePromise(Buffer.concat(chunks).toString("utf8")),
-    );
-    process.stdin.on("error", rejectPromise);
-  });
-}
-
-function createLineReader() {
-  if (!process.stdin.isTTY) {
-    let loaded = false;
-    let lines = [];
-    let index = 0;
-    return {
-      async ask(promptText) {
-        if (!loaded) {
-          const raw = await readAllStdin();
-          lines = raw.replace(/\r\n/g, "\n").split("\n");
-          loaded = true;
-        }
-        process.stderr.write(promptText);
-        const line = index < lines.length ? lines[index++] : "";
-        process.stderr.write("\n");
-        return line.trim();
-      },
-    };
-  }
-
-  return {
-    ask(promptText, { hidden = false } = {}) {
-      return new Promise((resolvePromise) => {
-        process.stderr.write(promptText);
-        const stdin = process.stdin;
-        const wasRaw = stdin.isRaw;
-        if (hidden && typeof stdin.setRawMode === "function") {
-          stdin.setRawMode(true);
-        }
-        stdin.resume();
-        stdin.setEncoding("utf8");
-
-        let value = "";
-        const cleanup = () => {
-          stdin.removeListener("data", onData);
-          if (hidden && typeof stdin.setRawMode === "function") {
-            stdin.setRawMode(Boolean(wasRaw));
-          }
-          stdin.pause();
-        };
-
-        const onData = (chunk) => {
-          for (const ch of chunk) {
-            if (ch === "\u0003") {
-              cleanup();
-              process.stderr.write("\n");
-              process.exit(130);
-            }
-            if (ch === "\r" || ch === "\n") {
-              cleanup();
-              process.stderr.write("\n");
-              resolvePromise(value.trim());
-              return;
-            }
-            if (ch === "\u007f" || ch === "\b") {
-              if (value.length > 0) {
-                value = value.slice(0, -1);
-                if (!hidden) process.stderr.write("\b \b");
-              }
-              continue;
-            }
-            value += ch;
-            if (!hidden) {
-              process.stderr.write(ch);
-            }
-          }
-        };
-
-        stdin.on("data", onData);
-      });
-    },
-  };
-}
-
 async function cmdInit(opts) {
-  const jsonMode = Boolean(opts.json);
-  const skipTest = Boolean(opts["no-test"]);
-  const configPath = configFilePath(opts.config);
-  const existing = loadConfig(opts.config);
-  const existingUrl =
-    existing.file && typeof existing.file.webhookUrl === "string"
-      ? existing.file.webhookUrl
-      : "";
-  const existingSecret =
-    existing.file && typeof existing.file.webhookSecret === "string"
-      ? existing.file.webhookSecret
-      : "";
-
   const bin = resolveOpenCodeBin();
   const service = probeService(bin);
-
-  const emitFailure = (error, extra = {}) => {
-    if (jsonMode) {
-      failJson({ ok: false, error, configPath, service, ...extra });
-    } else {
-      process.stderr.write(`Error: ${error}\n`);
-      process.exit(1);
-    }
-  };
-
-  if (!jsonMode) {
-    process.stdout.write(`grok-opencode ${VERSION} setup\n\n`);
-    if (service.running) {
-      const ver = service.version ? ` v${service.version}` : "";
-      const pid = service.pid ? ` (pid ${service.pid})` : "";
-      process.stdout.write(`✓ OpenCode service running${ver}${pid}\n`);
-    } else {
-      process.stdout.write(
-        `! OpenCode background service is not running (binary: ${bin}).\n` +
-          `  Start it later with "opencode" or "opencode service restart".\n`,
-      );
-    }
-  }
-
-  let webhookUrl =
-    typeof opts["webhook-url"] === "string"
-      ? opts["webhook-url"].trim()
-      : process.env.GROKBOT_WEBHOOK_URL?.trim() || "";
-
-  let webhookSecret = "";
-  if (opts["webhook-secret-stdin"]) {
-    const stdinRaw = await readAllStdin();
-    webhookSecret = stdinRaw.replace(/\r\n/g, "\n").split("\n")[0].trim();
-  } else if (typeof opts["webhook-secret"] === "string") {
-    webhookSecret = opts["webhook-secret"].trim();
-  } else if (process.env.GROKBOT_WEBHOOK_SECRET) {
-    webhookSecret = process.env.GROKBOT_WEBHOOK_SECRET.trim();
-  }
-
-  const hasExplicitFlags = Boolean(
-    opts["webhook-url"] ||
-      opts["webhook-secret"] ||
-      opts["webhook-secret-stdin"] ||
-      jsonMode,
-  );
-
-  if (!hasExplicitFlags || (!webhookUrl && !jsonMode) || (!webhookSecret && !jsonMode && !opts["webhook-secret-stdin"])) {
-    const reader = createLineReader();
-
-    if (!webhookUrl) {
-      const defaultHint =
-        existingUrl && !isPlaceholderUrl(existingUrl)
-          ? ` [${maskUrl(existingUrl)}]`
-          : "";
-      const enteredUrl = await reader.ask(`Webhook URL${defaultHint}: `);
-      webhookUrl = enteredUrl || (!isPlaceholderUrl(existingUrl) ? existingUrl : "");
-    }
-
-    if (!webhookSecret) {
-      const secretHint = existingSecret ? " [leave blank to keep existing]" : "";
-      const enteredSecret = await reader.ask(`Webhook Secret${secretHint}: `, {
-        hidden: true,
-      });
-      webhookSecret = enteredSecret || existingSecret;
-    }
-  } else {
-    if (!webhookUrl && existingUrl && !isPlaceholderUrl(existingUrl)) {
-      webhookUrl = existingUrl;
-    }
-    if (!webhookSecret && existingSecret) {
-      webhookSecret = existingSecret;
-    }
-  }
-
-  const urlCheck = validateWebhookUrl(webhookUrl);
-  if (!urlCheck.ok) {
-    emitFailure(urlCheck.error);
-  }
-  if (!webhookSecret) {
-    emitFailure(
-      "webhookSecret is required (pass --webhook-secret-stdin, set GROKBOT_WEBHOOK_SECRET, or run interactively)",
-    );
-  }
-
-  const configDir = dirname(configPath);
-  const nextConfig = {
-    ...(existing.file && typeof existing.file === "object" ? existing.file : {}),
-    webhookUrl: urlCheck.url,
-    webhookSecret,
-  };
-
-  try {
-    mkdirSync(configDir, { recursive: true, mode: 0o700 });
-    writeFileSync(configPath, `${JSON.stringify(nextConfig, null, 2)}\n`, {
-      mode: 0o600,
-    });
-    chmodSync(configPath, 0o600);
-  } catch (err) {
-    emitFailure(`failed to write config ${configPath}: ${err.message}`);
-  }
-
-  if (!jsonMode) {
-    process.stdout.write(`✓ Saved config to ${configPath} (mode 0600)\n`);
-  }
-
-  let webhookTest = { skipped: true, ok: true, status: null };
-  if (!skipTest) {
-    const { dir } = resolveDir(opts.dir);
-    const res = await sendTestWebhook(urlCheck.url, webhookSecret, dir);
-    webhookTest = {
-      skipped: false,
-      ok: res.ok,
-      status: res.status,
-      error: res.error,
-      response: res.response,
-    };
-    if (!jsonMode) {
-      if (res.ok) {
-        process.stdout.write(
-          `✓ Webhook verified (HTTP ${res.status}) -> ${maskUrl(urlCheck.url)}\n`,
-        );
-      } else {
-        process.stderr.write(
-          `✗ Webhook verification failed (${res.error}) -> ${maskUrl(urlCheck.url)}\n`,
-        );
-      }
-    }
-  }
-
-  const ok = skipTest ? true : Boolean(webhookTest.ok);
-  if (jsonMode) {
-    printJson({
-      ok,
-      configPath,
-      webhookUrl: maskUrl(urlCheck.url),
-      secretConfigured: true,
-      service,
-      webhookTest,
-    });
-  } else if (ok) {
-    process.stdout.write(
-      `\nReady! Try dispatching a task:\n` +
-        `  grok-opencode dispatch --dir . --title "Smoke test" --prompt "Say hello"\n`,
-    );
-  }
-  process.exit(ok ? 0 : 1);
+  const code = await runInit(opts, {
+    cliName: "grok-opencode",
+    backend: "opencode",
+    service,
+  });
+  process.exit(code);
 }
 
 async function cmdDispatch(opts) {

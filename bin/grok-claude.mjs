@@ -18,7 +18,7 @@
 // Config is the shared grokbot-agents config (see src/core/config.mjs):
 // $GROKBOT_CONFIG > ~/.config/grokbot-agents/config.json >
 // ~/.config/grokbot-opencode-bridge/config.json (legacy fallback).
-// Run `grok-opencode init` once to configure URL + secret.
+// Run `grok-agents init` (or `grok-claude init`) once to configure URL + secret.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
@@ -34,11 +34,13 @@ import {
   validateWebhookUrl,
 } from "../src/core/config.mjs";
 import { resolveLogDir } from "../src/core/log-dir.mjs";
+import { runInit } from "../src/core/init.mjs";
 import { sendTestWebhook } from "../src/core/webhook.mjs";
 
 const USAGE = `grok-claude ${VERSION} — Grok Bot <-> Claude Code bridge CLI
 
 Usage:
+  grok-claude init [--webhook-url <url>] [--webhook-secret-stdin] [--config <path>] [--no-test] [--json]
   grok-claude dispatch --dir <path> --title <title> --prompt <text | @file> [options]
   grok-claude status [--dir <path>] [--settings <path>]
   grok-claude install-hooks [--settings <path>] [--dry-run] [--uninstall]
@@ -74,6 +76,8 @@ const BOOLEAN_FLAGS = new Set([
   "--uninstall",
   "--help",
   "--json",
+  "--no-test",
+  "--webhook-secret-stdin",
 ]);
 
 function printJson(value) {
@@ -116,6 +120,20 @@ function resolveDir(rawDir) {
   }
   if (!stat.isDirectory()) return { dir, error: `not a directory: ${dir}` };
   return { dir };
+}
+
+async function cmdInit(opts) {
+  const bin = resolveClaudeBin();
+  const claude = probeClaude(bin);
+  const settingsPath =
+    typeof opts.settings === "string" && opts.settings
+      ? resolve(opts.settings)
+      : defaultSettingsPath();
+  return runInit(opts, {
+    cliName: "grok-claude",
+    backend: "claude-code",
+    claude: { ...claude, hooksInstalled: hooksInstalledIn(settingsPath) },
+  });
 }
 
 async function cmdDispatch(opts) {
@@ -206,9 +224,9 @@ async function cmdTestWebhook(opts) {
       ok: false,
       backend: "claude-code",
       error:
-        "webhook secret is not configured: run \"grok-opencode init\", set GROKBOT_WEBHOOK_SECRET, or paste it into config.json as \"webhookSecret\"",
+        "webhook secret is not configured: run \"grok-agents init\" (or \"grok-claude init\"), set GROKBOT_WEBHOOK_SECRET, or paste it into config.json as \"webhookSecret\"",
       configPath: config.path,
-      hint: "Run `grok-opencode init` once to configure the shared grokbot-agents webhook (URL + secret), or paste the Webhook Secret from your Grok Bot routine panel into ~/.config/grokbot-agents/config.json (legacy ~/.config/grokbot-opencode-bridge/config.json is also honored).",
+      hint: "Run `grok-agents init` (or `grok-claude init`) once to configure the shared grokbot-agents webhook (URL + secret), or paste the Webhook Secret from your Grok Bot routine panel into ~/.config/grokbot-agents/config.json (legacy ~/.config/grokbot-opencode-bridge/config.json is also honored).",
     });
     return 1;
   }
@@ -271,6 +289,8 @@ async function main() {
   }
 
   switch (command) {
+    case "init":
+      return cmdInit(opts);
     case "dispatch":
       return cmdDispatch(opts);
     case "status":
