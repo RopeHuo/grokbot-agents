@@ -837,6 +837,7 @@ esac
     `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "2.0.0 (Claude Code)"; exit 0; fi
 echo "FAKE-CLAUDE-ARGS: $@"
+echo "FAKE-CLAUDE-ENV: DISPATCHED=$GROKBOT_DISPATCHED TITLE=$GROKBOT_DISPATCH_TITLE"
 echo '{"type":"result","subtype":"success"}'
 echo "fake claude stderr line" >&2
 exit 0
@@ -881,7 +882,11 @@ exit 0
 
   function runHook(input, extraEnv = {}) {
     const stdinText = typeof input === "string" ? input : JSON.stringify(input);
-    return runProcessAsync([process.execPath, CLAUDE_HOOK_MJS], claudeEnv(extraEnv), stdinText);
+    return runProcessAsync(
+      [process.execPath, CLAUDE_HOOK_MJS],
+      claudeEnv({ GROKBOT_DISPATCHED: "1", ...extraEnv }),
+      stdinText,
+    );
   }
 
   check("claude dispatch unit: buildClaudeArgs + GROKBOT_CLAUDE_BIN override", async () => {
@@ -953,6 +958,7 @@ exit 0
     assert.match(logContent, /--permission-mode plan/);
     assert.match(logContent, /--max-turns 3/);
     assert.match(logContent, /请修复这个 bug/);
+    assert.match(logContent, /FAKE-CLAUDE-ENV: DISPATCHED=1 TITLE=Claude Real Task/);
   });
 
   await checkAsync("cli(grok-claude): dispatch validates dir, prompt, and max-turns", async () => {
@@ -1299,6 +1305,168 @@ exit 0
     assert.equal(run3.status, 0, `stdout=${run3.stdout} stderr=${run3.stderr}`);
     assert.equal(JSON.parse(readFileSync(join(legacyDir2, "config.json"), "utf8")).webhookSecret, "legacy-sentinel", "legacy config preserved");
     assert.ok(!existsSync(join(home2, ".config", "grokbot-agents", "config.json")), "no forced new config when legacy exists");
+  });
+
+  await checkAsync("hook: manual interactive session (no GROKBOT_DISPATCHED) is skipped silently, opt-in GROKBOT_CLAUDE_HOOK_ALL=1 notifies", async () => {
+    const before = captured.length;
+    const manualStop = await runHook(
+      {
+        session_id: "claude-ses_manual",
+        cwd: projDir,
+        hook_event_name: "Stop",
+        transcript_path: transcriptPath,
+        stop_hook_active: false,
+      },
+      { GROKBOT_DISPATCHED: "", GROKBOT_CLAUDE_HOOK_ALL: "" },
+    );
+    assert.equal(manualStop.status, 0, "manual session must exit 0");
+    assert.equal(manualStop.stdout, "", "manual session stays silent");
+    await sleep(300);
+    assert.equal(captured.length, before, "manual interactive session must not fire webhook");
+
+    const optIn = await runHook(
+      {
+        session_id: "claude-ses_optin",
+        cwd: projDir,
+        hook_event_name: "Stop",
+        transcript_path: transcriptPath,
+        stop_hook_active: false,
+      },
+      { GROKBOT_DISPATCHED: "", GROKBOT_CLAUDE_HOOK_ALL: "1" },
+    );
+    assert.equal(optIn.status, 0);
+    const gotOptIn = await waitFor(() =>
+      captured.slice(before).find((r) => r.json?.sessionId === "claude-ses_optin"),
+    );
+    assert.ok(gotOptIn, "GROKBOT_CLAUDE_HOOK_ALL=1 sends webhook");
+
+    const withTitle = await runHook(
+      {
+        session_id: "claude-ses_title",
+        cwd: projDir,
+        hook_event_name: "Stop",
+        transcript_path: transcriptPath,
+        stop_hook_active: false,
+      },
+      { GROKBOT_DISPATCHED: "1", GROKBOT_DISPATCH_TITLE: "Custom Dispatch Title" },
+    );
+    assert.equal(withTitle.status, 0);
+    const gotTitle = await waitFor(() =>
+      captured.slice(before).find((r) => r.json?.sessionId === "claude-ses_title"),
+    );
+    assert.ok(gotTitle, "dispatched session with title captured");
+    assert.equal(gotTitle.json.title, "Custom Dispatch Title");
+  });
+
+  check("install-hooks: command uses absolute process.execPath instead of bare node", () => {
+    const absSettings = join(tmpRoot, "abs-node-settings.json");
+    const result = spawnSync(process.execPath, [CLAUDE_INSTALL_HOOKS_MJS, "--settings", absSettings], {
+      encoding: "utf8",
+      env: { ...process.env, ...claudeEnv() },
+    });
+    assert.equal(result.status, 0, `stdout=${result.stdout} stderr=${result.stderr}`);
+    const out = JSON.parse(result.stdout);
+    const expectedPrefix = `"${process.execPath.replace(/\\/g, "/")}" "`;
+    assert.ok(out.command.startsWith(expectedPrefix), `expected absolute node path prefix ${expectedPrefix}, got ${out.command}`);
+  });
+
+  await checkAsync("unified init: grok-agents init and grok-claude init write 0600 shared config and verify webhook", async () => {
+    const agentsInitCfg = join(tmpRoot, "agents-init", "config.json");
+    const before = captured.length;
+    const resAgents = await runAgentsCli(
+      ["init", "--webhook-url", HOOK_URL, "--webhook-secret-stdin", "--config", agentsInitCfg, "--json"],
+      { GROKBOT_OPENCODE_BIN: fakeBin },
+      "agents-secret-789\n",
+    );
+    assert.equal(resAgents.status, 0, `stdout=${resAgents.stdout} stderr=${resAgents.stderr}`);
+    const outAgents = JSON.parse(resAgents.stdout);
+    assert.equal(outAgents.ok, true);
+    assert.equal(outAgents.configPath, agentsInitCfg);
+    assert.equal(outAgents.webhookTest.ok, true);
+    assert.ok(!resAgents.stdout.includes("agents-secret-789"), "secret never printed");
+    assert.equal(statSync(agentsInitCfg).mode & 0o777, 0o600);
+
+    const claudeInitCfg = join(tmpRoot, "claude-init", "config.json");
+    const resClaude = await runClaudeCli(
+      ["init", "--webhook-url", HOOK_URL, "--webhook-secret-stdin", "--config", claudeInitCfg, "--json"],
+      {},
+      "claude-secret-789\n",
+    );
+    assert.equal(resClaude.status, 0, `stdout=${resClaude.stdout} stderr=${resClaude.stderr}`);
+    const outClaude = JSON.parse(resClaude.stdout);
+    assert.equal(outClaude.ok, true);
+    assert.equal(outClaude.backend, "claude-code");
+    assert.equal(outClaude.configPath, claudeInitCfg);
+    assert.equal(outClaude.webhookTest.ok, true);
+    assert.ok(!resClaude.stdout.includes("claude-secret-789"), "secret never printed");
+    assert.equal(statSync(claudeInitCfg).mode & 0o777, 0o600);
+
+    const got = await waitFor(() =>
+      captured.slice(before).find((r) => r.headers.authorization === "Bearer claude-secret-789"),
+    );
+    assert.ok(got, "grok-claude init test webhook captured");
+  });
+
+  await checkAsync("regression(P1): fresh install -> grok-opencode init -> grok-claude & plugin share grokbot-agents/config.json", async () => {
+    const freshHome = join(tmpRoot, "e2e-fresh-home");
+    mkdirSync(freshHome, { recursive: true });
+    const freshXdg = join(freshHome, ".config");
+    const freshState = join(freshHome, ".local", "state");
+    const baseEnv = {
+      ...process.env,
+      HOME: freshHome,
+      XDG_CONFIG_HOME: freshXdg,
+      XDG_STATE_HOME: freshState,
+      GROKBOT_WEBHOOK_URL: "",
+      GROKBOT_WEBHOOK_SECRET: "",
+      GROKBOT_OPENCODE_BIN: fakeBin,
+      GROKBOT_CLAUDE_BIN: fakeClaude,
+      GROKBOT_DEDUPE_DIR: join(freshState, "dedupe"),
+    };
+    delete baseEnv.GROKBOT_CONFIG;
+
+    const installRun = spawnSync("bash", [join(ROOT, "install.sh")], {
+      encoding: "utf8",
+      env: baseEnv,
+      timeout: 30_000,
+    });
+    assert.equal(installRun.status, 0, `install.sh failed: ${installRun.stderr}`);
+
+    // Run grok-opencode init WITHOUT --config; it must update ~/.config/grokbot-agents/config.json
+    const initRun = await runProcessAsync(
+      [process.execPath, CLI_MJS, "init", "--webhook-url", HOOK_URL, "--webhook-secret-stdin", "--no-test", "--json"],
+      baseEnv,
+      "shared-e2e-secret\n",
+    );
+    assert.equal(initRun.status, 0, `init failed: stdout=${initRun.stdout} stderr=${initRun.stderr}`);
+    const expectedSharedPath = join(freshXdg, "grokbot-agents", "config.json");
+    assert.equal(JSON.parse(initRun.stdout).configPath, expectedSharedPath);
+
+    // grok-claude test-webhook WITHOUT --config must read the exact same shared file
+    const before = captured.length;
+    const claudePing = await runProcessAsync(
+      [process.execPath, CLAUDE_CLI_MJS, "test-webhook", "--dir", projDir],
+      baseEnv,
+    );
+    assert.equal(claudePing.status, 0, `grok-claude test-webhook failed: stdout=${claudePing.stdout} stderr=${claudePing.stderr}`);
+    assert.equal(JSON.parse(claudePing.stdout).configPath, expectedSharedPath);
+    const got = await waitFor(() =>
+      captured.slice(before).find((r) => r.headers.authorization === "Bearer shared-e2e-secret"),
+    );
+    assert.ok(got, "grok-claude read shared config written by grok-opencode init");
+  });
+
+  check("manifest: .cursor-plugin/plugin.json is synced to v0.4.0 with valid skills", () => {
+    const manifest = JSON.parse(readFileSync(join(ROOT, ".cursor-plugin", "plugin.json"), "utf8"));
+    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+    assert.equal(manifest.version, pkg.version);
+    assert.equal(manifest.displayName, "Grokbot Agents");
+    assert.ok(Array.isArray(manifest.skills) && manifest.skills.length >= 2);
+    assert.ok(manifest.skills.includes("skills/opencode-bridge"));
+    assert.ok(manifest.skills.includes("skills/claude-code-bridge"));
+    for (const skillDir of manifest.skills) {
+      assert.ok(existsSync(join(ROOT, skillDir, "SKILL.md")), `missing SKILL.md in ${skillDir}`);
+    }
   });
 } finally {
   server.close();

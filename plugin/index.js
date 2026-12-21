@@ -28,7 +28,7 @@
 //
 // Configuration (first match wins):
 //   url:    GROKBOT_WEBHOOK_URL env > plugin options.webhookUrl
-//           > ~/.config/grokbot-opencode-bridge/config.json "webhookUrl"
+//           > ~/.config/grokbot-agents/config.json (or legacy grokbot-opencode-bridge) "webhookUrl"
 //           > embedded placeholder — replace <your-webhook-id> with your own
 //             Grok Bot routine URL; the placeholder never reaches a routine
 //   secret: GROKBOT_WEBHOOK_SECRET env > plugin options.webhookSecret
@@ -38,6 +38,7 @@
 import { createHash } from "node:crypto";
 import {
   closeSync,
+  existsSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -107,7 +108,11 @@ function configFilePath() {
   if (process.env.GROKBOT_CONFIG) return process.env.GROKBOT_CONFIG;
   const configHome =
     process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
-  return join(configHome, "grokbot-opencode-bridge", "config.json");
+  const fresh = join(configHome, "grokbot-agents", "config.json");
+  if (existsSync(fresh)) return fresh;
+  const legacy = join(configHome, "grokbot-opencode-bridge", "config.json");
+  if (existsSync(legacy)) return legacy;
+  return fresh;
 }
 
 function loadFileConfig() {

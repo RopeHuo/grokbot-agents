@@ -4,7 +4,7 @@
 #   ~/.config/grokbot-opencode-bridge/config.json exists (mode 600; never overwrites)
 # - Installs the plugin to ~/.config/opencode/plugins/grokbot-opencode-bridge/ (auto-discovered by OpenCode)
 # - Symlinks the CLIs to ~/.local/bin/: grok-opencode, grok-claude, grok-agents
-# Never writes any secret; run `grok-opencode init` to configure your webhook.
+# Never writes any secret; run `grok-agents init` to configure your webhook.
 # Claude Code hooks are installed separately with `grok-claude install-hooks`.
 set -eu
 
@@ -109,8 +109,8 @@ esac
 cat <<'EOF'
 
 == Installation complete! Next steps ==
-1. Configure and verify your Grok Bot webhook in one command:
-   grok-opencode init
+1. Configure and verify your shared Grok Bot webhook in one command:
+   grok-agents init   (also available as grok-opencode init / grok-claude init)
 
 2. Reload OpenCode so it picks up the plugin:
    opencode reload

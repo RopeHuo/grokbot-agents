@@ -1,13 +1,14 @@
 {
   "name": "grokbot-opencode-bridge",
-  "version": "0.3.0",
-  "description": "Dispatch coding tasks from Grok Bot to a local OpenCode service and wake the routine via webhook when sessions finish, fail, or need permission.",
+  "version": "0.4.0",
+  "description": "Dispatch async coding tasks from Grok Bot to local OpenCode or Claude Code agents and wake your routine via webhook when sessions finish, fail, or need permission.",
   "license": "MIT",
   "logo": "assets/logo.svg",
   "skills": [
-    "skills/opencode-bridge"
+    "skills/opencode-bridge",
+    "skills/claude-code-bridge"
   ],
-  "displayName": "Grokbot Agents - OpenCode",
+  "displayName": "Grokbot Agents",
   "repository": "https://github.com/RopeHuo/grokbot-agents",
   "homepage": "https://github.com/RopeHuo/grokbot-agents"
 }

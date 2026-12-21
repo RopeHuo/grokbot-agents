@@ -256,13 +256,19 @@ export async function dispatchClaude(opts = {}) {
     // Header is best-effort; child output still goes to the same file.
   }
 
+  const childEnv = {
+    ...env,
+    GROKBOT_DISPATCHED: "1",
+    GROKBOT_DISPATCH_TITLE: title,
+  };
+
   let child;
   try {
     child = spawn(claudeBin, runArgs, {
       cwd: dir,
       detached: true,
       stdio: ["ignore", fd, fd],
-      env,
+      env: childEnv,
     });
   } catch (err) {
     try {

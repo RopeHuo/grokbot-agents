@@ -40,8 +40,17 @@ export function defaultHookPath() {
   return join(dirname(fileURLToPath(import.meta.url)), "hook.mjs");
 }
 
-export function hookCommand(hookPath = defaultHookPath()) {
-  return `node "${String(hookPath).replace(/\\/g, "/").replace(/"/g, '\\"')}"`;
+export function hookCommand(
+  hookPath = defaultHookPath(),
+  nodeBin = process.execPath,
+) {
+  const escapedNode = String(nodeBin || "node")
+    .replace(/\\/g, "/")
+    .replace(/"/g, '\\"');
+  const escapedHook = String(hookPath)
+    .replace(/\\/g, "/")
+    .replace(/"/g, '\\"');
+  return `"${escapedNode}" "${escapedHook}"`;
 }
 
 export function isGrokbotHookEntry(entry) {
