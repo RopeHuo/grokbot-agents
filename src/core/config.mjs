@@ -12,11 +12,11 @@
 //   secret: GROKBOT_WEBHOOK_SECRET env > plugin options > config file
 //
 // The secret is never printed by callers using this module.
-import { existsSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
-export const VERSION = "0.4.0";
+export const VERSION = "0.5.0";
 export const DEFAULT_WEBHOOK_URL =
   "https://api2.cursor.sh/automations/webhook/<your-webhook-id>";
 export const CONFIG_DIRNAME = "grokbot-agents";
@@ -159,4 +159,115 @@ export function maskUrl(rawUrl) {
   } catch {
     return "(invalid webhookUrl)";
   }
+}
+
+export function saveConfigFile(targetPath, data) {
+  const dir = dirname(targetPath);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    chmodSync(dir, 0o700);
+  } catch {
+    // best-effort on non-POSIX
+  }
+  const serialized = `${JSON.stringify(data, null, 2)}\n`;
+  writeFileSync(targetPath, serialized, { encoding: "utf8", mode: 0o600 });
+  try {
+    chmodSync(targetPath, 0o600);
+  } catch {
+    // best-effort
+  }
+  return targetPath;
+}
+
+export function normalizeCommandSpec(raw) {
+  if (Array.isArray(raw)) {
+    return raw.map((part) => String(part).trim()).filter(Boolean);
+  }
+  const text = String(raw ?? "").trim();
+  if (!text) return [];
+  const parts = [];
+  let current = "";
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+      } else if (ch === "\\" && quote === '"' && i + 1 < text.length) {
+        current += text[++i];
+      } else {
+        current += ch;
+      }
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (/\s/.test(ch)) {
+      if (current) {
+        parts.push(current);
+        current = "";
+      }
+    } else {
+      current += ch;
+    }
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
+export function listRegisteredAgents(explicitOrOptions) {
+  const loaded = loadConfig(explicitOrOptions);
+  const rawAgents = isPlainObject(loaded.file?.agents) ? loaded.file.agents : {};
+  const agents = {};
+  for (const [name, entry] of Object.entries(rawAgents)) {
+    if (!isPlainObject(entry)) continue;
+    const command = normalizeCommandSpec(entry.command);
+    if (command.length === 0) continue;
+    agents[name] = {
+      protocol: String(entry.protocol || "acp"),
+      command,
+      permissionMode: entry.permissionMode ? String(entry.permissionMode) : undefined,
+      description: entry.description ? String(entry.description) : undefined,
+    };
+  }
+  return { path: loaded.path, agents };
+}
+
+export function registerAgent(name, spec, explicitOrOptions) {
+  const cleanName = String(name ?? "").trim();
+  if (!cleanName || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(cleanName)) {
+    throw new Error(
+      `invalid agent name "${name}" (use letters, digits, ".", "_", "-" up to 64 chars)`,
+    );
+  }
+  const command = normalizeCommandSpec(spec?.command);
+  if (command.length === 0) {
+    throw new Error("agent command is required (e.g. --cmd \"opencode acp\")");
+  }
+  const protocol = String(spec?.protocol || "acp").trim().toLowerCase();
+  if (!["acp"].includes(protocol)) {
+    throw new Error(`unsupported agent protocol "${protocol}" (supported: acp)`);
+  }
+  const loaded = loadConfig(explicitOrOptions);
+  const next = isPlainObject(loaded.file) ? { ...loaded.file } : {};
+  const agents = isPlainObject(next.agents) ? { ...next.agents } : {};
+  const entry = { protocol, command };
+  if (spec?.permissionMode) entry.permissionMode = String(spec.permissionMode);
+  if (spec?.description) entry.description = String(spec.description);
+  agents[cleanName] = entry;
+  next.agents = agents;
+  saveConfigFile(loaded.path, next);
+  return { path: loaded.path, name: cleanName, entry };
+}
+
+export function removeRegisteredAgent(name, explicitOrOptions) {
+  const cleanName = String(name ?? "").trim();
+  const loaded = loadConfig(explicitOrOptions);
+  const next = isPlainObject(loaded.file) ? { ...loaded.file } : {};
+  const agents = isPlainObject(next.agents) ? { ...next.agents } : {};
+  const existed = Object.prototype.hasOwnProperty.call(agents, cleanName);
+  if (existed) {
+    delete agents[cleanName];
+    next.agents = agents;
+    saveConfigFile(loaded.path, next);
+  }
+  return { path: loaded.path, name: cleanName, removed: existed };
 }

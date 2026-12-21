@@ -237,7 +237,8 @@ try {
     try {
       await sleep(700);
       assert.equal(captured.length, before, "no POST without secret");
-    } finally {
+    
+} finally {
       cleanup2();
       if (saved.url !== undefined) process.env.GROKBOT_WEBHOOK_URL = saved.url;
       if (saved.secret !== undefined) process.env.GROKBOT_WEBHOOK_SECRET = saved.secret;
@@ -801,7 +802,7 @@ esac
     assert.equal(payload.sessionId, "ses_core");
     assert.equal(payload.projectDir, "/tmp/proj");
     assert.equal(payload.title, "Core Title");
-    assert.equal(payload.version, "0.4.0");
+    assert.equal(payload.version, "0.5.0");
     assert.ok(payload.summary.length <= 300, "summary truncated to 300");
 
     const before = captured.length;
@@ -1010,7 +1011,7 @@ exit 0
     assert.equal(got.json.source, "grokbot-agents");
     assert.equal(got.json.sessionId, "test");
     assert.equal(got.json.projectDir, projDir);
-    assert.equal(got.json.version, "0.4.0");
+    assert.equal(got.json.version, "0.5.0");
     assert.match(got.json.title, /grok-claude test-webhook/);
   });
 
@@ -1043,7 +1044,7 @@ exit 0
     assert.equal(got.json.event, "completed");
     assert.equal(got.json.backend, "claude-code");
     assert.equal(got.json.source, "grokbot-agents");
-    assert.equal(got.json.version, "0.4.0");
+    assert.equal(got.json.version, "0.5.0");
     assert.equal(got.json.projectDir, projDir);
     assert.match(got.json.summary, /Claude finished the task/);
     assert.ok(got.json.title, "title present");
@@ -1214,11 +1215,11 @@ exit 0
 
     const flaggedEquals = await runAgentsCli(["--backend=claude", "--version"]);
     assert.equal(flaggedEquals.status, 0);
-    assert.match(flaggedEquals.stdout, /grok-claude 0\.4\.0/);
+    assert.match(flaggedEquals.stdout, /grok-claude 0\.5\.0/);
 
     const opencodeVersion = await runAgentsCli(["opencode", "--version"]);
     assert.equal(opencodeVersion.status, 0);
-    assert.match(opencodeVersion.stdout, /grok-opencode 0\.4\.0/);
+    assert.match(opencodeVersion.stdout, /grok-opencode 0\.5\.0/);
   });
 
   check("grok-agents: --help/--version handled locally, unknown backend exits 2", () => {
@@ -1230,7 +1231,7 @@ exit 0
 
     const version = spawnSync(process.execPath, [AGENTS_CLI_MJS, "--version"], { encoding: "utf8", env: { ...process.env, ...claudeEnv() } });
     assert.equal(version.status, 0);
-    assert.match(version.stdout, /grok-agents 0\.4\.0/);
+    assert.match(version.stdout, /grok-agents 0\.5\.0/);
 
     const unknown = spawnSync(process.execPath, [AGENTS_CLI_MJS, "codex", "--version"], { encoding: "utf8", env: { ...process.env, ...claudeEnv() } });
     assert.equal(unknown.status, 2);
@@ -1239,8 +1240,8 @@ exit 0
 
   check("launchers + adapter scripts: grok-claude/grok-agents --version and dispatch.mjs --dry-run", () => {
     for (const [launcher, pattern] of [
-      [CLAUDE_LAUNCHER, /grok-claude 0\.4\.0/],
-      [AGENTS_LAUNCHER, /grok-agents 0\.4\.0/],
+      [CLAUDE_LAUNCHER, /grok-claude 0\.5\.0/],
+      [AGENTS_LAUNCHER, /grok-agents 0\.5\.0/],
     ]) {
       try { chmodSync(launcher, 0o755); } catch { /* best effort */ }
       const result = spawnSync(launcher, ["--version"], { encoding: "utf8", env: { ...process.env, ...claudeEnv() } });
@@ -1456,7 +1457,7 @@ exit 0
     assert.ok(got, "grok-claude read shared config written by grok-opencode init");
   });
 
-  check("manifest: .cursor-plugin/plugin.json is synced to v0.4.0 with valid skills", () => {
+  check("manifest: .cursor-plugin/plugin.json is synced to v0.5.0 with valid skills", () => {
     const manifest = JSON.parse(readFileSync(join(ROOT, ".cursor-plugin", "plugin.json"), "utf8"));
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
     assert.equal(manifest.version, pkg.version);
@@ -1468,6 +1469,333 @@ exit 0
       assert.ok(existsSync(join(ROOT, skillDir, "SKILL.md")), `missing SKILL.md in ${skillDir}`);
     }
   });
+  // --- v0.5.0 tests: ACP JSON-RPC stdio adapter, notify CLI, agent registry, setup-prompt, npm pack ---
+  const ACP_CLI_MJS = join(ROOT, "bin", "grok-acp.mjs");
+  const MOCK_ACP_AGENT = join(ROOT, "test", "mock-acp-agent.mjs");
+
+  await checkAsync("acp: initialize -> session/new -> session/prompt -> completed webhook", async () => {
+    const acpCfg = join(tmpRoot, "acp-basic-config.json");
+    writeFileSync(
+      acpCfg,
+      JSON.stringify({ webhookUrl: HOOK_URL, webhookSecret: "acp-secret-1" }),
+      { mode: 0o600 },
+    );
+    const before = captured.length;
+    const res = await runProcessAsync(
+      [
+        process.execPath,
+        ACP_CLI_MJS,
+        "dispatch",
+        "--cmd",
+        `${process.execPath} ${MOCK_ACP_AGENT}`,
+        "--agent",
+        "mock-acp",
+        "--dir",
+        projDir,
+        "--title",
+        "ACP basic task",
+        "--prompt",
+        "Refactor router module",
+        "--config",
+        acpCfg,
+        "--wait",
+      ],
+      { ...process.env, GROKBOT_DEDUPE_DIR: join(tmpRoot, "dedupe-acp-1") },
+    );
+    assert.equal(res.status, 0, `grok-acp dispatch failed: ${res.stdout} ${res.stderr}`);
+    const out = JSON.parse(res.stdout);
+    assert.equal(out.ok, true);
+    assert.equal(out.protocol, "acp");
+    assert.equal(out.sessionId, "ses_acp_new_001");
+    assert.match(out.summary, /ACP handled \(ses_acp_new_001\): Refactor router module/);
+
+    const hook = await waitFor(() =>
+      captured.slice(before).find(
+        (r) =>
+          r.headers.authorization === "Bearer acp-secret-1" &&
+          r.json?.event === "completed" &&
+          r.json?.protocol === "acp",
+      ),
+    );
+    assert.ok(hook, "expected completed ACP webhook");
+    assert.equal(hook.json.backend, "mock-acp");
+    assert.equal(hook.json.agent, "mock-acp");
+    assert.equal(hook.json.sessionId, "ses_acp_new_001");
+  });
+
+  await checkAsync("acp: mid-run session/request_permission fires real-time permission_required webhook", async () => {
+    const acpCfg = join(tmpRoot, "acp-perm-config.json");
+    writeFileSync(
+      acpCfg,
+      JSON.stringify({ webhookUrl: HOOK_URL, webhookSecret: "acp-perm-secret" }),
+      { mode: 0o600 },
+    );
+    const before = captured.length;
+    const res = await runProcessAsync(
+      [
+        process.execPath,
+        ACP_CLI_MJS,
+        "dispatch",
+        "--cmd",
+        `${process.execPath} ${MOCK_ACP_AGENT}`,
+        "--agent",
+        "mock-acp",
+        "--dir",
+        projDir,
+        "--title",
+        "ACP perm task",
+        "--prompt",
+        "Please TRIGGER_PERMISSION now",
+        "--permission-mode",
+        "cancel",
+        "--config",
+        acpCfg,
+        "--wait",
+      ],
+      { ...process.env, GROKBOT_DEDUPE_DIR: join(tmpRoot, "dedupe-acp-perm") },
+    );
+    assert.equal(res.status, 0, `grok-acp perm run failed: ${res.stdout} ${res.stderr}`);
+    const out = JSON.parse(res.stdout);
+    assert.equal(out.permissionCount, 1);
+    assert.match(out.summary, /Permission outcome: cancelled/);
+
+    const permHook = await waitFor(() =>
+      captured.slice(before).find(
+        (r) =>
+          r.headers.authorization === "Bearer acp-perm-secret" &&
+          r.json?.event === "permission_required",
+      ),
+    );
+    assert.ok(permHook, "expected real-time permission_required webhook");
+    assert.equal(permHook.json.protocol, "acp");
+    assert.match(permHook.json.summary, /rm -rf dist/);
+  });
+
+  await checkAsync("acp: multi-turn reply uses session/load with existing sessionId", async () => {
+    const acpCfg = join(tmpRoot, "acp-reply-config.json");
+    writeFileSync(
+      acpCfg,
+      JSON.stringify({ webhookUrl: HOOK_URL, webhookSecret: "acp-reply-secret" }),
+      { mode: 0o600 },
+    );
+    const res = await runProcessAsync(
+      [
+        process.execPath,
+        ACP_CLI_MJS,
+        "reply",
+        "--cmd",
+        `${process.execPath} ${MOCK_ACP_AGENT}`,
+        "--agent",
+        "mock-acp",
+        "--session-id",
+        "ses_existing_99",
+        "--dir",
+        projDir,
+        "--prompt",
+        "Add unit tests too",
+        "--config",
+        acpCfg,
+        "--wait",
+      ],
+      { ...process.env, GROKBOT_DEDUPE_DIR: join(tmpRoot, "dedupe-acp-reply") },
+    );
+    assert.equal(res.status, 0, `grok-acp reply failed: ${res.stdout} ${res.stderr}`);
+    const out = JSON.parse(res.stdout);
+    assert.equal(out.sessionId, "ses_existing_99");
+    assert.match(out.summary, /ACP handled \(ses_existing_99\): Add unit tests too/);
+  });
+
+  await checkAsync("acp: detached dispatch spawns background runner and delivers completed webhook", async () => {
+    const acpCfg = join(tmpRoot, "acp-bg-config.json");
+    writeFileSync(
+      acpCfg,
+      JSON.stringify({ webhookUrl: HOOK_URL, webhookSecret: "acp-bg-secret" }),
+      { mode: 0o600 },
+    );
+    const before = captured.length;
+    const res = await runProcessAsync(
+      [
+        process.execPath,
+        ACP_CLI_MJS,
+        "dispatch",
+        "--cmd",
+        `${process.execPath} ${MOCK_ACP_AGENT}`,
+        "--agent",
+        "mock-bg",
+        "--dir",
+        projDir,
+        "--prompt",
+        "Background ACP run",
+        "--config",
+        acpCfg,
+      ],
+      { ...process.env, GROKBOT_DEDUPE_DIR: join(tmpRoot, "dedupe-acp-bg") },
+    );
+    assert.equal(res.status, 0, `grok-acp bg dispatch failed: ${res.stdout} ${res.stderr}`);
+    const out = JSON.parse(res.stdout);
+    assert.equal(out.dispatched, true);
+    assert.ok(out.pid > 0);
+
+    const hook = await waitFor(
+      () =>
+        captured.slice(before).find(
+          (r) =>
+            r.headers.authorization === "Bearer acp-bg-secret" &&
+            r.json?.event === "completed",
+        ),
+      5_000,
+    );
+    assert.ok(hook, "expected background ACP runner to deliver completed webhook");
+    assert.match(hook.json.summary, /Background ACP run/);
+  });
+
+  await checkAsync("agents registry: add/list/remove and grok-agents <name> shortcut routing", async () => {
+    const regCfg = join(tmpRoot, "agents-reg-config.json");
+    writeFileSync(
+      regCfg,
+      JSON.stringify({ webhookUrl: HOOK_URL, webhookSecret: "reg-secret" }),
+      { mode: 0o600 },
+    );
+    const regEnv = { ...process.env, GROKBOT_CONFIG: regCfg };
+
+    const addRun = await runProcessAsync(
+      [
+        process.execPath,
+        AGENTS_CLI_MJS,
+        "agents",
+        "add",
+        "my-acp",
+        "--cmd",
+        `${process.execPath} ${MOCK_ACP_AGENT}`,
+        "--json",
+      ],
+      regEnv,
+    );
+    assert.equal(addRun.status, 0, `agents add failed: ${addRun.stdout} ${addRun.stderr}`);
+    assert.equal(JSON.parse(addRun.stdout).ok, true);
+
+    const listRun = await runProcessAsync(
+      [process.execPath, AGENTS_CLI_MJS, "agents", "list", "--json"],
+      regEnv,
+    );
+    assert.equal(listRun.status, 0);
+    assert.ok(JSON.parse(listRun.stdout).agents["my-acp"]);
+
+    // Shortcut routing: `grok-agents my-acp dispatch --dry-run ...`
+    const dryRun = await runProcessAsync(
+      [
+        process.execPath,
+        AGENTS_CLI_MJS,
+        "my-acp",
+        "dispatch",
+        "--dir",
+        projDir,
+        "--prompt",
+        "Dry run test",
+        "--dry-run",
+      ],
+      regEnv,
+    );
+    assert.equal(dryRun.status, 0, `shortcut dispatch failed: ${dryRun.stdout} ${dryRun.stderr}`);
+    const dryOut = JSON.parse(dryRun.stdout);
+    assert.equal(dryOut.dryRun, true);
+    assert.equal(dryOut.agent, "my-acp");
+    assert.equal(dryOut.protocol, "acp");
+
+    const rmRun = await runProcessAsync(
+      [process.execPath, AGENTS_CLI_MJS, "agents", "remove", "my-acp", "--json"],
+      regEnv,
+    );
+    assert.equal(rmRun.status, 0);
+    assert.equal(JSON.parse(rmRun.stdout).removed, true);
+  });
+
+  await checkAsync("notify: grok-agents notify sends normalized webhook, reads stdin, and dedupes", async () => {
+    const notifyCfg = join(tmpRoot, "notify-config.json");
+    writeFileSync(
+      notifyCfg,
+      JSON.stringify({ webhookUrl: HOOK_URL, webhookSecret: "notify-secret-1" }),
+      { mode: 0o600 },
+    );
+    const notifyEnv = {
+      ...process.env,
+      GROKBOT_CONFIG: notifyCfg,
+      GROKBOT_DEDUPE_DIR: join(tmpRoot, "dedupe-notify"),
+    };
+    const before = captured.length;
+    const r1 = await runProcessAsync(
+      [
+        process.execPath,
+        AGENTS_CLI_MJS,
+        "notify",
+        "--agent",
+        "nightly-etl",
+        "--event",
+        "completed",
+        "--session-id",
+        "job_42",
+        "--title",
+        "ETL finished",
+        "--json",
+      ],
+      notifyEnv,
+      "Loaded 14k rows cleanly\n",
+    );
+    assert.equal(r1.status, 0, `notify failed: ${r1.stdout} ${r1.stderr}`);
+    assert.equal(JSON.parse(r1.stdout).ok, true);
+
+    const got = await waitFor(() =>
+      captured.slice(before).find(
+        (r) =>
+          r.headers.authorization === "Bearer notify-secret-1" &&
+          r.json?.protocol === "notify",
+      ),
+    );
+    assert.ok(got, "expected notify webhook");
+    assert.equal(got.json.agent, "nightly-etl");
+    assert.match(got.json.summary, /Loaded 14k rows cleanly/);
+
+    // Duplicate call within window must dedupe
+    const r2 = await runProcessAsync(
+      [
+        process.execPath,
+        AGENTS_CLI_MJS,
+        "notify",
+        "--agent",
+        "nightly-etl",
+        "--event",
+        "completed",
+        "--session-id",
+        "job_42",
+        "--title",
+        "ETL finished",
+        "--json",
+      ],
+      notifyEnv,
+      "Loaded 14k rows cleanly\n",
+    );
+    assert.equal(r2.status, 0);
+    assert.equal(JSON.parse(r2.stdout).deduped, true);
+  });
+
+  await checkAsync("setup-prompt: grok-agents setup-prompt outputs Grok Bot bootstrap instructions", async () => {
+    const res = await runProcessAsync([process.execPath, AGENTS_CLI_MJS, "setup-prompt"], process.env);
+    assert.equal(res.status, 0);
+    assert.match(res.stdout, /Webhook Routine/);
+    assert.match(res.stdout, /grok-agents init/);
+  });
+
+  check("packaging: package.json is npm-publishable with valid bin entries", () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+    assert.equal(pkg.name, "grokbot-agents");
+    assert.equal(pkg.version, "0.5.0");
+    assert.equal(pkg.private, undefined);
+    for (const [binName, relPath] of Object.entries(pkg.bin || {})) {
+      assert.ok(existsSync(join(ROOT, relPath)), `missing bin target for ${binName}: ${relPath}`);
+    }
+    assert.ok(Array.isArray(pkg.files) && pkg.files.includes("adapters/"));
+  });
+
 } finally {
   server.close();
   try { rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* ignore */ }

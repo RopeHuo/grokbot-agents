@@ -94,7 +94,7 @@ echo "  (Auto-discovered by OpenCode — do not also list it in opencode.json pl
 
 # --- 3. Link CLIs into ~/.local/bin ---
 mkdir -p "$LOCAL_BIN"
-for CLI_NAME in grok-opencode grok-claude grok-agents; do
+for CLI_NAME in grok-opencode grok-claude grok-acp grok-agents; do
   if [ -f "$SCRIPT_DIR/bin/$CLI_NAME" ]; then
     ln -sf "$SCRIPT_DIR/bin/$CLI_NAME" "$LOCAL_BIN/$CLI_NAME"
     chmod +x "$SCRIPT_DIR/bin/$CLI_NAME" 2>/dev/null || true
@@ -132,7 +132,7 @@ cat <<'EOF'
 Uninstall:
   grok-claude install-hooks --uninstall   # optional: remove Claude hooks first
   rm -rf ~/.config/opencode/plugins/grokbot-opencode-bridge
-  rm -f ~/.local/bin/grok-opencode ~/.local/bin/grok-claude ~/.local/bin/grok-agents
+  rm -f ~/.local/bin/grok-opencode ~/.local/bin/grok-claude ~/.local/bin/grok-acp ~/.local/bin/grok-agents
   # Optional — also remove local config (including secret):
   # rm -rf ~/.config/grokbot-agents ~/.config/grokbot-opencode-bridge
 EOF

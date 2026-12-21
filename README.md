@@ -5,57 +5,61 @@
 <h1 align="center">Grokbot Agents</h1>
 
 <p align="center">
-  <strong>Dispatch coding tasks from Grok Bot to your local machine. Get woken up via webhook when done — zero polling.</strong>
+  <strong>Connect any local AI agent to Grok Bot. Dispatch tasks asynchronously and get woken up via webhook — zero polling, no tunnel, no daemon.</strong>
 </p>
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/version-0.4.0-orange.svg" alt="v0.4.0" />
-  <img src="https://img.shields.io/badge/platform-macOS-lightgrey.svg" alt="macOS" />
-  <img src="https://img.shields.io/badge/agents-OpenCode%20%2B%20Claude%20Code%20(live)-brightgreen.svg" alt="OpenCode and Claude Code live" />
+  <img src="https://img.shields.io/badge/version-0.5.0-orange.svg" alt="v0.5.0" />
+  <img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg" alt="Node >= 18" />
+  <img src="https://img.shields.io/badge/dependencies-0-blue.svg" alt="Zero Dependencies" />
+  <img src="https://img.shields.io/badge/protocol-ACP%20%2B%20Webhook-ff7a1a.svg" alt="ACP and Webhook" />
 </p>
 
 ---
 
-**Grokbot Agents** connects a **Grok Bot** routine to local coding agents running on your machine — **OpenCode** (live since v0.3) and **Claude Code** (live since v0.4.0), with **Codex** on the roadmap behind the same multi-agent architecture.
+**Grokbot Agents** is a lightweight, zero-dependency bridge that connects **any local AI agent** to **Grok Bot**.
 
-Instead of keeping a chat turn blocked or polling a terminal, Grok Bot dispatches a detached coding task via `grok-opencode dispatch` or `grok-claude dispatch` and moves on. An in-process OpenCode plugin — or Claude Code's native `Stop` / `Notification` hooks — listens for session completion or permission prompts and POSTs a signed webhook back to Grok Bot to wake your routine automatically.
+Instead of blocking a chat turn, polling a terminal, or exposing your machine through a reverse tunnel, Grok Bot dispatches work to your computer and moves on. When your agent finishes, hits an error, or asks for permission mid-task, `grokbot-agents` POSTs a signed HTTPS webhook back to Grok Bot and wakes your routine automatically.
 
-- **Zero polling** — event-driven webhook callbacks on `completed`, `error`, and `permission_required`.
-- **No extra daemon** — the OpenCode bridge plugin runs inside `opencode serve --service` and dispatch spawns a detached `opencode run`; Claude Code uses its built-in hooks plus a detached `claude -p` dispatch. One shared config and one normalized webhook schema (`source: "grokbot-agents"`, `backend: "opencode" | "claude-code"`) serve both.
-- **Multi-workspace safe** — 3-layer deduplication (`session.get` directory lookup + workspace filter + cross-instance atomic claim) prevents duplicate webhooks when OpenCode loads multiple projects; Claude hooks dedupe through the same atomic claim helper.
-- **2-minute setup** — interactive `grok-agents init` configures your shared webhook once (mode `0600`), locks permissions, and verifies connectivity end-to-end for both OpenCode and Claude Code.
+- **Any local agent, three ways to connect** — native **ACP (Agent Client Protocol)** adapter over `stdio` (with multi-turn `reply` and live permission interception), built-in **OpenCode** plugin and **Claude Code** hooks, plus a one-line `grok-agents notify` CLI for custom scripts.
+- **Zero polling, zero tunnels, zero always-on daemon** — built directly on Grok Bot's native HTTPS Webhook Routine.
+- **Zero external dependencies** — pure Node.js (`>= 18`), ~56 kB tarball, shared `0600` config and atomic cross-process deduplication.
+- **2-minute pairing** — run `grok-agents setup-prompt` to have Grok Bot create the webhook routine for you, then run `grok-agents init` to verify the round trip.
 
 ## Architecture
 
 <p align="center">
-  <img src="./assets/architecture.svg" alt="Grokbot Agents Async Bridge Loop" width="100%" />
+  <img src="./assets/architecture.svg" alt="Grokbot Agents Async Bridge Architecture" width="100%" />
 </p>
 
 ## 30-Second Demo
 
 <p align="center">
-  <img src="./assets/demo.gif" alt="Grokbot Agents 30-second demo: grok-opencode init, async dispatch, and webhook wake-up" width="100%" />
+  <img src="./assets/demo.gif" alt="Grokbot Agents 30-second demo: init, async dispatch, and webhook wake-up" width="100%" />
 </p>
 
 ## Prerequisites
 
-- **macOS** with **OpenCode** installed and background service enabled:
-  ```sh
-  opencode --version
-  opencode service status   # should print the local service URL, e.g. http://127.0.0.1:<port>
-  ```
-- And/or **Claude Code** installed and authenticated (for `grok-claude`):
-  ```sh
-  claude --version
-  claude        # interactive once, so the CLI is logged in
-  ```
-- **Node.js ≥ 18** or **Bun** (auto-detected by `bin/grok-opencode`, `bin/grok-claude`, and `bin/grok-agents`).
-- A **Grok Bot** routine with a **Webhook trigger** (copy its Webhook URL and Secret from the routine panel).
+- **Node.js ≥ 18** (or Bun) on your local machine.
+- A **Grok Bot** account (you will create one Webhook Routine in Step 2).
+- Whichever local agent(s) you want to bridge:
+  - Any **ACP-compatible** agent (e.g. `opencode acp`, or your own JSON-RPC `stdio` agent),
+  - **OpenCode** (`opencode --version`),
+  - **Claude Code** (`claude --version`), or
+  - Any shell script / custom workflow (via `grok-agents notify`).
 
 ## Quick Start
 
-### 1. Install the plugin and CLI
+### 1. Install
+
+Install globally via npm (or run directly with `npx`):
+
+```sh
+npm install -g grokbot-agents
+```
+
+Or install from source (also auto-installs the OpenCode global plugin and links all CLIs into `~/.local/bin`):
 
 ```sh
 git clone https://github.com/RopeHuo/grokbot-agents.git
@@ -63,297 +67,172 @@ cd grokbot-agents
 ./install.sh
 ```
 
-`install.sh` is idempotent:
-1. Installs the bridge plugin into `~/.config/opencode/plugins/grokbot-opencode-bridge/` (auto-discovered by OpenCode — no edits to `opencode.json` required).
-2. Links the CLIs to `~/.local/bin/`: `grok-opencode`, `grok-claude`, and the unified `grok-agents`.
-3. Creates `~/.config/grokbot-agents/config.json` (`0600`) only if neither it nor the legacy `~/.config/grokbot-opencode-bridge/config.json` exists yet (never overwrites existing credentials; a legacy config keeps working as-is via fallback resolution — see [Configuration](#configuration-precedence--environment-variables)).
+### 2. Pair with Grok Bot
 
-### 2. Initialize and verify your webhook
+Print a ready-to-paste setup prompt and send it to Grok Bot:
 
 ```sh
-grok-agents init   # or: grok-opencode init / grok-claude init
+grok-agents setup-prompt
 ```
 
-The interactive wizard runs 3 steps:
-1. Checks your local **OpenCode** and **Claude Code** availability (neither is required to use the other).
-2. Prompts for your **Webhook URL** (rejects placeholders) and **Webhook Secret** (masked input, saved to `~/.config/grokbot-agents/config.json` with `0600` permissions; existing legacy `~/.config/grokbot-opencode-bridge/config.json` installs are preserved and honored automatically).
-3. Runs `test-webhook` automatically and reports the HTTP status.
-
-This config is shared across both backends, so configuring it once covers OpenCode and Claude Code.
-
-For scripts or agent automation (no secret left in shell history):
+Grok Bot will create a **Webhook Routine** (`Local Agent Callback`) and give you its **Webhook URL** and **Webhook Secret**. Then run the interactive setup wizard once:
 
 ```sh
-printf '%s' "$GROKBOT_WEBHOOK_SECRET" | \
-  grok-agents init \
-    --webhook-url "https://api2.cursor.sh/automations/webhook/<your-webhook-id>" \
-    --webhook-secret-stdin \
-    --json
+grok-agents init
 ```
 
-### 3. Reload OpenCode
+`grok-agents init` writes `~/.config/grokbot-agents/config.json` with mode `0600` and sends a live `test` webhook to verify connectivity end-to-end.
+
+### 3. Connect Your Agent
+
+Pick whichever path fits your workflow — all of them share the same config and wake the same Grok Bot routine.
+
+#### Path A: Any ACP Agent (Universal + Multi-Turn)
+
+Register any ACP (`JSON-RPC 2.0` over `stdio`) agent once by name:
 
 ```sh
-opencode reload
-# If the plugin does not appear immediately:
-opencode service restart
+grok-agents agents add my-agent --cmd "opencode acp"
+grok-agents agents list
 ```
 
-### 4. Claude Code: install the hooks (optional, once)
+Dispatch an async task (detached by default; add `--wait` to stay in foreground):
+
+```sh
+grok-agents my-agent dispatch \
+  --dir ~/projects/my-app \
+  --title "Fix auth tests" \
+  --prompt "Investigate the failing auth tests and fix them."
+```
+
+Continue the same ACP session with `reply` (uses ACP `session/load`):
+
+```sh
+grok-agents my-agent reply \
+  --session-id ses_123 \
+  --dir ~/projects/my-app \
+  --prompt "Also add a regression test for expired tokens."
+```
+
+You can also run ad-hoc without registering first:
+
+```sh
+grok-acp dispatch --cmd "opencode acp" --dir ~/projects/my-app --prompt "Summarize open TODOs"
+```
+
+**Mid-task permission handling:** When an ACP agent emits `session/request_permission`, `grok-acp` immediately sends a `permission_required` webhook to wake Grok Bot, then responds according to `--permission-mode`:
+- `cancel` *(default, safest)* — cancels the risky action and waits for you to follow up with `reply`.
+- `allow-once` — grants that single request automatically.
+- `reject-once` — denies that single request and lets the agent continue.
+
+#### Path B: Built-in OpenCode & Claude Code
+
+**OpenCode** (uses the in-process OpenCode plugin installed by `./install.sh`):
+
+```sh
+opencode reload   # once after ./install.sh
+grok-opencode dispatch \
+  --dir ~/projects/my-app \
+  --title "Fix login bug" \
+  --prompt @/tmp/task.md
+```
+
+**Claude Code** (uses Claude Code's native `Stop` and `Notification` hooks):
 
 ```sh
 grok-claude install-hooks
+grok-claude dispatch \
+  --dir ~/projects/my-app \
+  --title "Refactor API client" \
+  --prompt "Migrate fetch wrapper to typed errors."
 ```
 
-This merges three command hooks — `Stop`, `Notification`, `SubagentStop` — pointing at `adapters/claude-code/hook.mjs` into `~/.claude/settings.json`. It is safe and idempotent: your existing settings and hooks are preserved, `--dry-run` previews the change, and `--uninstall` removes only the grokbot entries. No secret is written into `settings.json` — the hook resolves the shared config at runtime and stays completely silent (exit 0) if the secret is missing or the webhook is unreachable, so it can never disrupt Claude Code.
+By default, Claude Code hooks only fire webhooks for tasks dispatched by `grok-claude` (detected via `GROKBOT_DISPATCHED=1`), so your manual interactive Claude sessions stay quiet. Set `GROKBOT_CLAUDE_HOOK_ALL=1` if you want all sessions to notify Grok Bot.
 
-You are ready to dispatch tasks from Grok Bot — via `grok-opencode`, `grok-claude`, or the unified `grok-agents`.
+#### Path C: Any Script or Custom Agent (`notify`)
+
+Wake Grok Bot from any shell script, CI job, or custom agent with a single command:
+
+```sh
+grok-agents notify \
+  --agent nightly-etl \
+  --event completed \
+  --title "Nightly ETL finished" \
+  --summary "Loaded 14,200 rows in 38s"
+```
+
+Or pipe output from `stdin`:
+
+```sh
+echo "Build #42 passed (56/56 tests)" | grok-agents notify --agent ci --title "Release build"
+```
+
+Supported `--event` values: `completed` *(default)*, `permission_required`, `error`, `info`, `test`.
 
 ## CLI Reference
 
-Every subcommand prints a single JSON object to `stdout` (including errors, with a non-zero exit code), making it easy for Grok Bot routines and scripts to parse. Run `grok-opencode --help` for full usage.
+| Command | Purpose |
+| --- | --- |
+| `grok-agents setup-prompt` | Print the copy-paste prompt so Grok Bot creates your Webhook Routine |
+| `grok-agents init` | Interactive wizard to save shared webhook URL/secret (`0600`) and run a live test |
+| `grok-agents agents <add\|list\|remove>` | Manage registered ACP agents in `config.json` |
+| `grok-agents <name> dispatch\|reply` | Shortcut to dispatch or continue a registered ACP agent |
+| `grok-acp dispatch\|reply\|status\|test-webhook` | Direct ACP (`JSON-RPC 2.0` over `stdio`) adapter CLI |
+| `grok-agents notify [options]` | Send a normalized, deduplicated webhook from any custom agent or script |
+| `grok-opencode dispatch\|status\|test-webhook` | Built-in OpenCode backend CLI |
+| `grok-claude install-hooks\|dispatch\|status\|test-webhook` | Built-in Claude Code backend CLI |
 
-### `init` — Guided setup & connectivity check
+Run `<command> --help` on any command for full flags, `--json` output, `--dry-run`, and non-interactive secret options (`--webhook-secret-stdin`).
 
-```sh
-grok-agents init   # also works as: grok-opencode init / grok-claude init
-grok-agents init --webhook-url <url> --webhook-secret-stdin [--config <path>] [--no-test] [--json]
-```
+## Webhook Payload Schema
 
-### `dispatch` — Launch a detached coding task
-
-```sh
-grok-opencode dispatch \
-  --dir <project-path> \
-  --title <short-title> \
-  --prompt <text | @path/to/prompt.md> \
-  [--model provider/model] [--agent build] [--auto] [--log-dir <path>] [--dry-run]
-```
-
-- Spawns a detached `opencode run` against the shared background service (never `--standalone`) and returns immediately:
-  ```json
-  {
-    "ok": true,
-    "pid": 12345,
-    "dir": "/abs/path/to/project",
-    "title": "Fix auth redirect",
-    "logFile": "~/.local/state/grokbot-opencode-bridge/logs/2026-12-20T12-00-00Z-fix-auth-redirect.log",
-    "startedAt": "2026-12-20T12:00:00.000Z"
-  }
-  ```
-- Logs are written to `~/.local/state/grokbot-opencode-bridge/logs/` (`0600`). Headers record directory, title, and prompt byte length — never the full prompt text.
-- Use `--prompt @task.md` for longer task briefs and `--dry-run` to inspect the command before launching.
-
-### `status` — Inspect OpenCode service, sessions, and config
-
-```sh
-grok-opencode status [--dir <path>] [--limit <n>]
-```
-
-Reports service health, URL/version/PID, recent sessions for `--dir`, and whether a webhook secret is configured (`secretConfigured: true|false` — the secret itself is never printed).
-
-### `test-webhook` — Verify callback delivery
-
-```sh
-grok-opencode test-webhook [--dir <path>] [--config <path>]
-```
-
-Sends a signed `event: "test"` POST directly to your configured webhook URL and prints the HTTP status and response snippet.
-
-### `grok-claude` — Claude Code dispatch, hooks, status
-
-Mirrors the `grok-opencode` UX (single JSON object on stdout, non-zero exit on errors). Run `grok-claude --help` for full usage.
-
-#### `dispatch` — Launch a detached Claude Code task
-
-```sh
-grok-claude dispatch \
-  --dir <project-path> \
-  --title <short-title> \
-  --prompt <text | @path/to/prompt.md> \
-  [--model <model>] [--permission-mode <mode>] [--max-turns <n>] [--log-dir <path>] [--dry-run]
-```
-
-- Spawns a detached `claude -p <prompt> --output-format stream-json --verbose` (plus any `--model` / `--permission-mode` / `--max-turns` you pass), streams stdout/stderr to a log file, and returns immediately:
-
-  ```json
-  {
-    "ok": true,
-    "backend": "claude-code",
-    "pid": 12345,
-    "dir": "/abs/path/to/project",
-    "title": "Fix auth redirect",
-    "logFile": "~/.local/state/grokbot-agents/claude-code/logs/2026-12-21T12-00-00Z-fix-auth-redirect-claude.log",
-    "startedAt": "2026-12-21T12:00:00.000Z",
-    "claudeBin": "/opt/homebrew/bin/claude",
-    "promptSource": "inline"
-  }
-  ```
-
-- `dispatch` injects `GROKBOT_DISPATCHED=1` and `GROKBOT_DISPATCH_TITLE` into the child process. By default, `hook.mjs` only fires webhooks for dispatched sessions so manual interactive `claude` sessions do not trigger routine wakes (set `GROKBOT_CLAUDE_HOOK_ALL=1` to opt into callbacks for all sessions).
-- Completion is reported later by the installed `Stop` hook; a permission/idle prompt is reported by the `Notification` hook. Logs redact the prompt in their header (size only), and `--dry-run` prints the planned command without spawning (prompt redacted).
-- Override the binary with `GROKBOT_CLAUDE_BIN` if `claude` is installed somewhere unusual.
-
-#### `install-hooks` — Manage Claude Code native hooks
-
-```sh
-grok-claude install-hooks [--settings <path>] [--dry-run] [--uninstall]
-```
-
-Merges the grokbot `Stop` / `Notification` / `SubagentStop` command hooks into `~/.claude/settings.json` (or `--settings <path>`) without clobbering existing settings or hooks. Idempotent; `--uninstall` removes only the grokbot entries.
-
-#### `status` — Inspect Claude binary, hooks, and shared config
-
-```sh
-grok-claude status [--dir <path>] [--settings <path>]
-```
-
-Reports whether the `claude` binary was found and its `--version`, whether the grokbot hooks are installed in the settings file (`hooksInstalled`), and whether a webhook secret is configured (`secretConfigured` — the secret itself is never printed). Exits non-zero when the binary is not found or `--dir` is invalid (JSON still printed).
-
-#### `test-webhook` — Verify callback delivery (Claude payload shape)
-
-```sh
-grok-claude test-webhook [--dir <path>] [--config <path>]
-```
-
-Sends a normalized `event: "test"`, `backend: "claude-code"` POST to the same shared webhook URL, so you can verify end-to-end delivery before dispatching.
-
-### `grok-agents` — Unified multi-agent entrypoint
-
-```sh
-grok-agents <opencode|claude> <command> [args...]
-grok-agents --backend <opencode|claude-code> <command> [args...]
-grok-agents claude dispatch --dir ~/proj --title "Fix bug" --prompt @task.md
-grok-agents --backend opencode status
-grok-agents --help        # grok-agents --version works too
-```
-
-`grok-agents` forwards to `grok-opencode` or `grok-claude` unchanged (stdio and exit code pass through), so Grok Bot routines can target either backend through one stable command. `opencode`, `claude`, and `claude-code` are accepted as backend names; unknown backends exit with code 2 and usage.
-
-## Event Mapping & Webhook Payload
-
-The in-process plugin subscribes to OpenCode v2 events via `ctx.event.subscribe()` and dispatches callbacks asynchronously (with 1 automatic retry after 1.5s on network errors). If no secret is configured, it stays silent and never sends unauthenticated requests.
-
-| OpenCode Event | Webhook `event` | Notes |
-| --- | --- | --- |
-| `session.execution.succeeded` | `completed` | Session finished cleanly |
-| `session.execution.failed` | `error` | Includes structured `error` details |
-| `session.execution.interrupted` | `error` | Includes interruption reason (`user`, `shutdown`, etc.) |
-| `session.idle` | `completed` | Fallback only if no terminal event fired in the last 120s |
-| `permission.asked` | `permission_required` | Includes `permission: { id, action, resources, message }`, deduped by request ID |
-
-Claude Code hooks (`adapters/claude-code/hook.mjs`, installed by `grok-claude install-hooks`) map onto the same normalized `event` vocabulary:
-
-| Claude Hook | Webhook `event` | Notes |
-| --- | --- | --- |
-| `Stop` | `completed` | Summary is the transcript's last assistant message (truncated to 300 chars), extracted best-effort from `transcript_path` |
-| `Notification` (`permission_prompt` / `idle_prompt`) | `permission_required` | Summary is the hook's `message`; includes `permission: { id, action, resources, message }` |
-| `SubagentStop` | — (ignored) | Subagent turns are not the dispatched task finishing, so this never POSTs |
-
-The hook never throws and always exits 0: invalid stdin, a missing secret, or an unreachable webhook stay completely silent so Claude Code is never disrupted. Exact redeliveries are suppressed by the cross-process dedupe claim (60s window).
-
-Example OpenCode payload (legacy fields retained for backward compatibility):
-
-```json
-{
-  "event": "completed",
-  "projectDir": "~/path/to/project",
-  "sessionId": "ses_xxx",
-  "sessionTitle": "Fix auth redirect",
-  "timestamp": "2026-12-20T12:00:00.000Z",
-  "summary": "Updated callback handler and added unit tests (last assistant message, truncated to 300 chars).",
-  "source": "grokbot-opencode-bridge",
-  "pluginVersion": "0.4.0"
-}
-```
-
-Claude Code payloads use the normalized shared schema (`src/core/webhook.mjs`), with legacy alias fields (`sessionTitle`, `pluginVersion`) included alongside `title` / `version`:
+Every backend (`acp`, `opencode`, `claude-code`, and `notify`) sends the same normalized JSON payload with `Authorization: Bearer <webhookSecret>`:
 
 ```json
 {
   "source": "grokbot-agents",
-  "backend": "claude-code",
+  "backend": "acp",
+  "agent": "my-agent",
+  "protocol": "acp",
   "event": "completed",
-  "sessionId": "claude-session-id",
-  "projectDir": "~/path/to/project",
-  "title": "project",
-  "sessionTitle": "project",
-  "summary": "Updated callback handler and added unit tests (last assistant message, truncated to 300 chars).",
-  "timestamp": "2026-12-21T12:00:00.000Z",
-  "version": "0.4.0",
-  "pluginVersion": "0.4.0",
-  "hookEventName": "Stop"
+  "sessionId": "ses_01J...",
+  "projectDir": "/Users/you/projects/my-app",
+  "title": "Fix auth tests",
+  "summary": "Fixed token expiry check and added 3 regression tests.",
+  "timestamp": "2026-12-21T10:15:00.000Z",
+  "version": "0.5.0"
 }
 ```
 
-Payloads never include the full prompt or raw tool arguments.
+- On `error`, includes `"error": "..."`.
+- On `permission_required`, includes `"permission": { ... }` with the requested action details so Grok Bot can surface it to you.
+- Also includes legacy aliases `sessionTitle` and `pluginVersion` for backwards compatibility with `v0.3` routines.
 
-## Configuration Precedence & Environment Variables
+## Configuration & Security
 
-| Setting | Precedence (highest → lowest) |
-| --- | --- |
-| `webhookUrl` | `GROKBOT_WEBHOOK_URL` → plugin options (`opencode.json`) → `config.json` → placeholder (must be replaced) |
-| `webhookSecret` | `GROKBOT_WEBHOOK_SECRET` → plugin options → `config.json` |
-
-Config file resolution (shared core, smallest surprise for existing installs):
-
-`GROKBOT_CONFIG` → `~/.config/grokbot-agents/config.json` (if it exists) → **`~/.config/grokbot-opencode-bridge/config.json` legacy fallback (if it exists)** → `~/.config/grokbot-agents/config.json` as the default-to-create path. Existing OpenCode installs therefore keep working with zero migration.
-
-Optional environment overrides:
-- `GROKBOT_CONFIG` — custom config path (default resolution above)
-- `GROKBOT_OPENCODE_BIN` — custom `opencode` binary path (default `/opt/homebrew/bin/opencode`, falling back to `PATH`)
-- `GROKBOT_CLAUDE_BIN` — custom `claude` binary path (default `/opt/homebrew/bin/claude`, then `~/.local/bin/claude`, then `PATH`)
-- `GROKBOT_LOG_DIR` — custom dispatch log directory (otherwise `~/.local/state/grokbot-agents/claude-code/logs` for Claude, legacy `~/.local/state/grokbot-opencode-bridge/logs` for OpenCode)
-- `GROKBOT_DEDUPE_DIR` — custom dedupe state directory (defaults differ per backend: legacy bridge dir for the OpenCode plugin, `~/.local/state/grokbot-agents/dedupe` for the shared core / Claude hooks)
-
-## Security
-
-- Secrets live only in the config file (`0600`; legacy `~/.config/grokbot-opencode-bridge/config.json` or new `~/.config/grokbot-agents/config.json`) or environment variables — never in the repository, and never in `~/.claude/settings.json` (the Claude hook resolves the shared config at runtime).
-- Neither the CLIs, the plugin, nor the Claude hook prints secrets or full prompts to stdout, stderr, logs, or webhook payloads. Dispatch log headers record only the prompt's source and character count; the Claude child streams its own output to the log file.
-- Deduplication state files store only hashed keys and timestamps.
-
-## Testing
-
-```sh
-npm test
-# or
-node test/run-tests.mjs
-```
-
-Runs against a local loopback webhook server and fake `opencode` / `claude` binaries — no network access, no real model calls. Covers the OpenCode plugin (including multi-instance deduplication), the Claude dispatch launcher (dry-run + detached execution against a mock `claude`), real-shaped `Stop` / `Notification` hook payloads piped through `hook.mjs` (auth header, normalized fields, cross-process dedupe, silent failure with no secret or a down server), safe/idempotent `install-hooks` merge and `--uninstall`, shared-core config fallback (legacy → new path), unified `grok-agents` routing, and a sandbox `install.sh` run.
-
-## Roadmap
-
-| Agent | Status |
-| --- | --- |
-| **OpenCode** | Live (`v0.3.0`, plugin updated in `v0.4.0`) |
-| **Claude Code** | Live (`v0.4.0`) |
-| **Codex** | Planned — next adapter on the shared core (`src/core/` + `adapters/`) |
-
-Claude Code shipped in v0.4.0 with its own adapter and the unified `grok-agents` entrypoint; a Codex adapter can now reuse the shared config, webhook sender, and dedupe helpers instead of starting from scratch. Want Codex next? Open an issue on the repo so we prioritize what you actually use.
+- **Config file**: `~/.config/grokbot-agents/config.json` (mode `0600`; falls back to legacy `~/.config/grokbot-opencode-bridge/config.json` if present).
+- **Environment overrides**: `GROKBOT_WEBHOOK_URL` and `GROKBOT_WEBHOOK_SECRET` (or `GROKBOT_CONFIG` for a custom config path).
+- **Fail-closed auth**: If `webhookSecret` is missing, nothing is ever POSTed without authentication.
+- **Cross-process deduplication**: Atomic lock files under `~/.local/state/grokbot-agents/dedupe/` store only hashed keys and timestamps (no prompts or secrets) to prevent duplicate wakes across multiple workspaces.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
-| `test-webhook` says secret is missing | Run `grok-agents init` (or `grok-opencode init` / `grok-claude init`) or set `GROKBOT_WEBHOOK_SECRET`. |
-| `test-webhook` returns `401` / `403` | Re-copy the secret from your Grok Bot routine panel and re-run `grok-agents init`. |
-| Task finishes but no webhook arrives | Run `grok-opencode status`, check `~/.local/share/opencode/log/opencode.log` for `grokbot-opencode-bridge`, and inspect the `logFile` returned by `dispatch`. |
-| Plugin not loaded | Verify `~/.config/opencode/plugins/grokbot-opencode-bridge/{package.json,index.js}` exists, then run `opencode reload` (or `opencode service restart`). Do not double-register the plugin in `opencode.json`. |
-| `status` says service is not running | Run `opencode service status` to inspect; running any `opencode` command typically starts the background service. |
-| Claude task finishes but no webhook arrives | Run `grok-claude status` (check `hooksInstalled` and `secretConfigured`), preview with `grok-claude install-hooks --dry-run`, and reinstall hooks if needed. Remember hooks run with no output and exit 0 even when the secret is missing, so a missing secret looks like silence — configure it with `grok-agents init` (or `grok-claude init`) and verify with `grok-claude test-webhook`. |
-| `grok-claude status` says claude binary not found | Install Claude Code or point `GROKBOT_CLAUDE_BIN` at your `claude` binary. |
-| Claude hooks seem missing from settings | Run `grok-claude install-hooks --settings <path>`; Claude Code reads `~/.claude/settings.json` at startup, so restart Claude Code after (un)installing hooks. Use `--uninstall` to remove only the grokbot entries. |
-| `grok-agents` says unknown backend | Use `opencode`, `claude`, or `claude-code` (positional or `--backend <name>`); see `grok-agents --help`. |
+| `test-webhook` returns HTTP 401/403 | Re-run `grok-agents init` and verify you pasted the exact Bearer secret from your Grok Bot Webhook Routine. |
+| ACP agent fails to start | Run with `--wait` or `--dry-run` to inspect stderr and verify the `--cmd` binary is in `PATH`. |
+| `grok-agents notify` skipped a repeated alert | Identical events within the dedupe window are suppressed automatically; pass `--no-dedupe` to force delivery. |
+| OpenCode plugin not firing callbacks | Check `~/.config/opencode/plugins/grokbot-opencode-bridge/{package.json,index.js}` exists, then run `opencode reload` (or `opencode service restart`). Do not duplicate-register it in `opencode.json`. |
+| Claude Code finishes with no webhook | Run `grok-claude status` to verify `hooksInstalled` and `secretConfigured`, then restart Claude Code after running `grok-claude install-hooks`. |
 
 ## Uninstall
 
 ```sh
-grok-claude install-hooks --uninstall      # remove Claude Code hooks first
-rm -rf ~/.config/opencode/plugins/grokbot-opencode-bridge
-rm -f  ~/.local/bin/grok-opencode ~/.local/bin/grok-claude ~/.local/bin/grok-agents
-rm -rf ~/.config/grokbot-agents            # optional: also deletes your saved webhook secret
-rm -rf ~/.config/grokbot-opencode-bridge   # optional: legacy config dir, if present
+grok-claude install-hooks --uninstall                     # remove Claude Code hooks if installed
+npm uninstall -g grokbot-agents                           # if installed via npm
+rm -rf ~/.config/opencode/plugins/grokbot-opencode-bridge # if installed via ./install.sh
+rm -f  ~/.local/bin/grok-opencode ~/.local/bin/grok-claude ~/.local/bin/grok-acp ~/.local/bin/grok-agents
+rm -rf ~/.config/grokbot-agents ~/.config/grokbot-opencode-bridge  # optional: remove saved config & secret
 ```
 
 ## License

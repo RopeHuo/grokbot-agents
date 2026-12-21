@@ -60,6 +60,8 @@ export function buildNormalizedPayload(input = {}) {
   if (input.permission && typeof input.permission === "object") {
     payload.permission = input.permission;
   }
+  if (input.protocol) payload.protocol = String(input.protocol);
+  if (input.agent) payload.agent = String(input.agent);
   const hookEventName =
     input.hookEventName ?? input.hook_event_name ?? input.hookEvent;
   if (hookEventName) payload.hookEventName = String(hookEventName);
