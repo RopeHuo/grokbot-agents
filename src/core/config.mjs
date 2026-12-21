@@ -16,7 +16,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-export const VERSION = "0.5.0";
+export const VERSION = "0.5.1";
 export const DEFAULT_WEBHOOK_URL =
   "https://api2.cursor.sh/automations/webhook/<your-webhook-id>";
 export const CONFIG_DIRNAME = "grokbot-agents";

@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/version-0.5.0-orange.svg" alt="v0.5.0" />
+  <img src="https://img.shields.io/badge/version-0.5.1-orange.svg" alt="v0.5.1" />
   <img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg" alt="Node >= 18" />
   <img src="https://img.shields.io/badge/dependencies-0-blue.svg" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/protocol-ACP%20%2B%20Webhook-ff7a1a.svg" alt="ACP and Webhook" />
@@ -200,7 +200,7 @@ Every backend (`acp`, `opencode`, `claude-code`, and `notify`) sends the same no
   "title": "Fix auth tests",
   "summary": "Fixed token expiry check and added 3 regression tests.",
   "timestamp": "2026-12-21T10:15:00.000Z",
-  "version": "0.5.0"
+  "version": "0.5.1"
 }
 ```
 
